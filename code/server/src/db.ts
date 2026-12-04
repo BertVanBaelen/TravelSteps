@@ -28,7 +28,8 @@ export function renameLegacyDatabase(dataDir: string): boolean | Error {
 }
 
 /** Append-only list of migrations; index + 1 is stored in PRAGMA user_version. */
-const migrations: string[] = [
+/** Append-only; `PRAGMA user_version` is the number applied. Exported for the upgrade test. */
+export const migrations: string[] = [
   `
   CREATE TABLE users (
     id                      TEXT PRIMARY KEY,
@@ -219,6 +220,40 @@ const migrations: string[] = [
     marked_by  TEXT REFERENCES users(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL,
     PRIMARY KEY (travel_id, day)
+  );
+  `,
+  // V3-6: reminder settings and time zone per user, the notification type 'reminder' (the CHECK
+  // constraint forces a table rebuild; ids are kept) with the empty day, and what was sent.
+  `
+  ALTER TABLE users ADD COLUMN reminder_enabled INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN reminder_time TEXT NOT NULL DEFAULT '21:00';
+  ALTER TABLE users ADD COLUMN time_zone TEXT;
+
+  CREATE TABLE notifications_new (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type       TEXT NOT NULL CHECK (type IN ('post', 'invite', 'like', 'comment', 'reminder')),
+    actor_id   TEXT REFERENCES users(id) ON DELETE SET NULL,
+    travel_id  TEXT REFERENCES travels(id) ON DELETE CASCADE,
+    post_id    TEXT REFERENCES posts(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    read_at    TEXT,
+    comment_id TEXT REFERENCES comments(id) ON DELETE CASCADE,
+    day        TEXT
+  );
+  INSERT INTO notifications_new (id, user_id, type, actor_id, travel_id, post_id, created_at,
+      read_at, comment_id)
+    SELECT id, user_id, type, actor_id, travel_id, post_id, created_at, read_at, comment_id
+    FROM notifications;
+  DROP TABLE notifications;
+  ALTER TABLE notifications_new RENAME TO notifications;
+  CREATE INDEX idx_notifications_user ON notifications(user_id, id);
+
+  CREATE TABLE reminders_sent (
+    user_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    travel_id TEXT NOT NULL REFERENCES travels(id) ON DELETE CASCADE,
+    day       TEXT NOT NULL,
+    PRIMARY KEY (user_id, travel_id, day)
   );
   `,
 ];

@@ -14,9 +14,9 @@ phase.
 | 3 | Timeline | Photo-first step cards with day badge, icon chips and labelled Leuk / Reageer; route line between cards; comment box moves to the step page; two columns on tablet, feed + live map on desktop | [V3-3](Analysis/V3/V3-3-Timeline.md) | ✅ 2.3.0 |
 | 4 | Step page | Reading column, visible Bewerken button, Vorige / Volgende stap, labelled comment field; two panels on tablet landscape | [V3-4](Analysis/V3/V3-4-Step-Page.md) | ✅ 2.4.0 |
 | 5 | Travel as a journey | Steps on one route line with day numbers and transport legs, empty days with Stap toevoegen, **rest days**, clearer totals (Op eigen kracht / Totaal onderweg); list + map on desktop | [V3-5](Analysis/V3/V3-5-Journey.md) | ✅ 2.5.0 |
-| 6 | Notifications & day reminder | Grouped by day, icon badge per type, step photo, likes combined; **new reminder** "Dag 5 vergeten?" at 21:00 (adjustable) with Stap schrijven / Het was een rustdag | [V3-6](Analysis/V3/V3-6-Notifications-Reminder.md) | ⏳ next |
-| 7 | New step from photos | Three-part editor: photos first, then where/when (suggested from the photos), then story; finished parts fold up; sticky Verder / Bewaar als concept | [V3-7](Analysis/V3/V3-7-New-Step.md) | ⏳ |
-| 8 | Photos | Photos grouped per step (or per date), large thumbnails, a slideshow | [V3-8](Analysis/V3/V3-8-Photos.md) | ⏳ |
-| X | Release v3.0.0 | Large-text and contrast audit, upgrade test from 2.0.0, security review, docs | [V3-X](Analysis/V3/V3-X-Release.md) | ⏳ always last |
+| 6 | Notifications & day reminder | Grouped by day, icon badge per type, step photo, likes combined; **new reminder** "Dag 5 vergeten?" at 21:00 (adjustable) with Stap schrijven / Het was een rustdag | [V3-6](Analysis/V3/V3-6-Notifications-Reminder.md) | ✅ 2.6.0 |
+| 7 | New step from photos | Three-part editor: photos first, then where/when (suggested from the photos), then story; finished parts fold up; sticky Verder / Bewaar als concept; **take a photo** (uploaded to Immich, also offline), **place search** and address names | [V3-7](Analysis/V3/V3-7-New-Step.md) | ✅ 2.7.0 |
+| 8 | Photos | Photos grouped per step (or per date), large thumbnails, a slideshow | [V3-8](Analysis/V3/V3-8-Photos.md) | ✅ 2.8.0 |
+| X | Release v3.0.0 | Large-text and contrast audit, upgrade test from 2.0.0, security review, docs | [V3-X](Analysis/V3/V3-X-Release.md) | ⏳ next (always last) |
 
 Still postponed: anonymous share link and admin statistics ([VX](Analysis/VX/README.md)).

@@ -20,6 +20,9 @@ interface UserRow {
   avatar: string | null;
   immich_api_key_enc: string | null;
   language: string | null;
+  reminder_enabled: number;
+  reminder_time: string;
+  time_zone: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -39,6 +42,11 @@ export interface UserRecord {
   immichKeyEnc: string | null;
   /** Chosen language; null = not chosen yet (notifications use Dutch). */
   language: Language | null;
+  /** Reminder for a travel day without a step (V3-6), at `reminderTime` in `timeZone`. */
+  reminderEnabled: boolean;
+  reminderTime: string;
+  /** IANA name reported by the app; null = not reported yet (server time zone is used). */
+  timeZone: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +73,9 @@ export type UserPatch = Partial<
     | 'role'
     | 'immichKeyEnc'
     | 'language'
+    | 'reminderEnabled'
+    | 'reminderTime'
+    | 'timeZone'
   >
 >;
 
@@ -79,6 +90,9 @@ const PATCH_COLUMNS: Record<keyof UserPatch, string> = {
   role: 'role',
   immichKeyEnc: 'immich_api_key_enc',
   language: 'language',
+  reminderEnabled: 'reminder_enabled',
+  reminderTime: 'reminder_time',
+  timeZone: 'time_zone',
 };
 
 function fromRow(row: UserRow): UserRecord {
@@ -94,6 +108,9 @@ function fromRow(row: UserRow): UserRecord {
     avatar: row.avatar ?? null,
     immichKeyEnc: row.immich_api_key_enc ?? null,
     language: isLanguage(row.language) ? row.language : null,
+    reminderEnabled: row.reminder_enabled === 1,
+    reminderTime: row.reminder_time,
+    timeZone: row.time_zone ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -119,6 +136,9 @@ export function toPublicUser(user: UserRecord): PublicUser {
     avatarUrl: avatarUrl(user.id, user.avatar),
     hasImmichKey: Boolean(user.immichKeyEnc),
     language: user.language,
+    reminderEnabled: user.reminderEnabled,
+    reminderTime: user.reminderTime,
+    timeZone: user.timeZone,
   };
 }
 

@@ -24,6 +24,7 @@ import { routingRoutes } from './routes/routing.js';
 import { libraryRoutes } from './routes/library.js';
 import { avatarRoutes, profileRoutes } from './routes/profile.js';
 import { notificationRoutes, pushRoutes, travellerRoutes } from './routes/notifications.js';
+import { REMINDER_INTERVAL_MS } from './notifications/reminders.js';
 import { importMarkdown } from './content/import.js';
 import { APP_VERSION } from './version.js';
 
@@ -123,9 +124,14 @@ export async function buildApp(config: AppConfig, db: DB): Promise<FastifyInstan
       body = { error: err.code, message: err.message };
     } else if ('statusCode' in err && err.statusCode && err.statusCode < 500) {
       status = err.statusCode;
+      const known: Record<number, string> = {
+        413: 'Het bestand of verzoek is te groot (foto’s: maximaal 25 MB).',
+        415: 'Dit bestandstype wordt niet ondersteund.',
+        429: 'Te veel verzoeken. Probeer het later opnieuw.',
+      };
       body = {
         error: (err as FastifyError).code ?? 'BAD_REQUEST',
-        message: status === 429 ? 'Te veel verzoeken. Probeer het later opnieuw.' : err.message,
+        message: known[status] ?? err.message,
       };
     }
 
@@ -208,11 +214,14 @@ export async function buildApp(config: AppConfig, db: DB): Promise<FastifyInstan
     void app.ctx.backups.runIfDue();
   }, HOUSEKEEPING_INTERVAL_MS);
   housekeeping.unref();
+  const reminders = setInterval(() => app.ctx.reminders.run(), REMINDER_INTERVAL_MS);
+  reminders.unref();
   app.addHook('onReady', async () => {
     void app.ctx.backups.runIfDue();
   });
   app.addHook('onClose', async () => {
     clearInterval(housekeeping);
+    clearInterval(reminders);
     await app.ctx.backups.settled();
   });
 

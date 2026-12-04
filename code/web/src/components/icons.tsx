@@ -305,6 +305,13 @@ export const BoatIcon = () => (
   </svg>
 );
 
+export const MailIcon = () => (
+  <svg {...base}>
+    <rect x="3" y="5" width="18" height="14" rx="2.5" />
+    <path d="m3.5 7.5 8.5 6 8.5-6" />
+  </svg>
+);
+
 export const CalendarIcon = () => (
   <svg {...base}>
     <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
@@ -369,5 +376,17 @@ export const UndoIcon = () => (
 export const ExpandIcon = () => (
   <svg {...base}>
     <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+  </svg>
+);
+
+export const PlayIcon = () => (
+  <svg {...base}>
+    <path d="M7 4.5v15l12-7.5z" />
+  </svg>
+);
+
+export const PauseIcon = () => (
+  <svg {...base}>
+    <path d="M8 5v14M16 5v14" />
   </svg>
 );

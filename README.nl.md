@@ -6,7 +6,7 @@ Reisblog (PWA) met tijdlijn, kaart en Immich-foto's voor meerdere reizigers. Dra
 Docker-container (of Home Assistant-add-on) op de Home Assistant-server en wordt via een
 Cloudflare Tunnel publiek bereikbaar gemaakt. De app is beschikbaar in het **Nederlands en Engels**.
 
-Versie **2.5.0** – wijzigingen per versie (met schermafbeeldingen) in
+Versie **2.8.0** – wijzigingen per versie (met schermafbeeldingen) in
 [code/CHANGELOG.md](code/CHANGELOG.md). Geplande uitbreidingen: zie de [V2-roadmap](V2%20roadmap.md);
 delen en beheerstatistieken zijn uitgesteld naar een latere versie ([`Analysis/VX/`](Analysis/VX/README.md)).
 
@@ -94,7 +94,7 @@ lokale add-on, installeer TravelSteps uit de repository, vul dezelfde configurat
    docker compose up -d --build
    docker compose logs -f
    ```
-4. Controle: `curl http://localhost:8080/api/health` → `{"status":"ok","version":"2.5.0"}`.
+4. Controle: `curl http://localhost:8080/api/health` → `{"status":"ok","version":"2.8.0"}`.
 
 ## Cloudflare Tunnel
 
@@ -164,7 +164,7 @@ De app is beschikbaar in het **Nederlands** (standaard) en het **Engels**.
 | `ors_url`           | `ORS_URL`                          | ORS-cloud            | Eigen OpenRouteService-server (optioneel)                         |
 | `log_level`         | `LOG_LEVEL`                        | `info`               | `fatal` … `trace`                                                 |
 | `backup_keep`       | `BACKUP_KEEP`                      | `7`                  | Aantal nachtelijke back-ups dat bewaard wordt; `0` = uit          |
-| –                   | `TZ`                               | –                    | Tijdzone (bepaalt wanneer de nachtelijke back-up draait)          |
+| –                   | `TZ`                               | –                    | Tijdzone (nachtelijke back-up; terugval voor de dagherinnering)   |
 
 In add-on-modus komen de waarden uit de add-on-opties (`/data/options.json`). De actieve waarden
 en de status van Immich, routes, push en back-ups staan in **profielmenu → Beheerpaneel**
@@ -178,7 +178,10 @@ Eén Immich-adres voor de hele app; **elke reiziger heeft een eigen API-sleutel*
    en herstart.
 2. Elke reiziger maakt in Immich een sleutel via **Accountinstellingen → API-sleutels → Nieuwe
    API-sleutel**, met minstens de rechten `asset.read`, `asset.view`, `asset.download`,
-   `album.read` en `server.about` (of alle rechten).
+   `album.read` en `server.about` (of alle rechten). Om **in de app foto's te maken of te
+   uploaden** (nieuwe stap → *Foto maken*) heeft de sleutel ook **`asset.upload`** nodig; zonder
+   dat werkt al het andere en zegt de app wat ontbreekt. Zulke foto's gaan rechtstreeks naar het
+   eigen Immich van de reiziger, niet in een album.
 3. De reiziger vult de sleutel in bij **Profiel → Foto-integratie**, of de beheerder via
    **Gebruikers beheren → Foto-integratie**. De sleutel wordt versleuteld (AES-GCM, afgeleid van
    `.session-secret`) bewaard.
@@ -202,6 +205,12 @@ worden nooit op het toestel gecachet.
 Wandel-, fiets- en autosegmenten volgen dan paden en wegen; trein, vliegtuig en boot zijn rechte
 lijnen. Zonder sleutel (of als ORS onbereikbaar is) worden alle segmenten rechte lijnen. Berekende
 routes worden in de stap opgeslagen.
+
+**Plaatsen zoeken:** dezelfde sleutel laat het veld *Zoek een plaats of adres* in een nieuwe stap
+zoeken terwijl je typt (restaurants, hotels, straten, plaatsen; resultaten bij de laatste plek
+eerst). Zonder sleutel gebruikt de app de openbare Nominatim-dienst en zoekt pas als de reiziger op
+**Zoeken** tikt (Nominatim staat zoeken-tijdens-typen niet toe). Wat daar getypt wordt en de
+coördinaten errond gaan naar die dienst; foto's nooit.
 
 ## Back-ups en herstellen
 

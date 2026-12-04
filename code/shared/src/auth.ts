@@ -36,6 +36,12 @@ export interface PublicUser {
   hasImmichKey: boolean;
   /** Chosen UI language; null = not chosen yet (browser default). */
   language: Language | null;
+  /** Reminder for a travel day without a step (V3-6). */
+  reminderEnabled: boolean;
+  /** Local time of that reminder, `HH:mm`. */
+  reminderTime: string;
+  /** IANA time zone the app last reported; null = not reported yet (server time zone). */
+  timeZone: string | null;
 }
 
 /** A travel owned by a user, shown when the admin deletes that user. */
@@ -155,12 +161,31 @@ export const resetPasswordSchema = z.object({
 });
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 
+export const DEFAULT_REMINDER_TIME = '21:00';
+export const reminderTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ongeldige tijd');
+
+/** An IANA time zone name the runtime knows ("Europe/Brussels"). */
+export const timeZoneSchema = z
+  .string()
+  .max(64)
+  .refine((tz) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Ongeldige tijdzone');
+
 export const updateProfileSchema = z
   .object({
     displayName: displayNameSchema.optional(),
     language: languageSchema.nullable().optional(),
+    reminderEnabled: z.boolean().optional(),
+    reminderTime: reminderTimeSchema.optional(),
+    timeZone: timeZoneSchema.optional(),
   })
-  .refine((v) => v.displayName !== undefined || v.language !== undefined, {
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
     message: 'Niets om te wijzigen',
   });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

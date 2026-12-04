@@ -300,13 +300,23 @@ export interface Traveller extends UserRef {
   travelCount: number;
 }
 
-export type NotificationType = 'post' | 'invite' | 'like' | 'comment';
+/** 'reminder' (V3-6): a travel day that still has no step. */
+export type NotificationType = 'post' | 'invite' | 'like' | 'comment' | 'reminder';
 
 export interface AppNotification {
   id: number;
   type: NotificationType;
-  /** Who did it; null when that user was deleted. */
+  /** Who did it; null when that user was deleted (and for a 'reminder'). */
   actor: UserRef | null;
+  /** Everyone behind a combined 'like' (newest first, starting with `actor`); else just `actor`. */
+  actors: UserRef[];
+  /** Every notification id behind this row; marking the row read marks them all. */
+  ids: number[];
+  /** First photo of the step (shown through the media proxy), or null. */
+  photoAssetId: string | null;
+  /** 'reminder': the empty travel day (`YYYY-MM-DD`) and its number in the travel. */
+  day: string | null;
+  dayNumber: number | null;
   travelId: string | null;
   travelName: string | null;
   postId: string | null;
@@ -365,6 +375,12 @@ export interface PushPayload {
   /** App path to open on click. */
   url: string;
   tag?: string;
+  /** Buttons on the notification (the day reminder); browsers without buttons open `url`. */
+  actions?: { action: 'write' | 'rest'; title: string }[];
+  /** Where the 'write' button goes. */
+  writeUrl?: string;
+  /** What the 'rest' button marks. */
+  restDay?: { travelId: string; day: string };
 }
 
 // ---------- Map, routing & geocoding ----------
@@ -381,10 +397,31 @@ export interface MapPost {
   arrival: Segment | null;
 }
 
+/** What a search result is: a venue (restaurant, hotel…), a street address or a place/area. */
+export type GeocodeKind = 'venue' | 'address' | 'place';
+
 export interface GeocodeResult {
+  /** Full label ("Pizzeria Roma, Gent, België"). */
   name: string;
   lat: number;
   lng: number;
+  kind?: GeocodeKind;
+  /** The short name on its own ("Pizzeria Roma"). */
+  title?: string;
+  /** What is left of the label ("Gent, België"). */
+  context?: string;
+}
+
+/** Names a picked point can get: a venue within ~30 m, the street address, or the locality. */
+export interface PlaceCandidates {
+  venue?: { name: string; kind?: string; distanceM?: number };
+  address?: string;
+  locality?: string;
+}
+
+export interface RoutingCapabilities {
+  /** Search-as-you-type is available (OpenRouteService key); otherwise search on request only. */
+  autocomplete: boolean;
 }
 
 export const routePreviewSchema = z.object({
@@ -466,6 +503,24 @@ export interface ImmichAsset {
   lng: number | null;
   place: string | null;
 }
+
+/** Result of a photo upload to the traveller's Immich. */
+export interface UploadResult {
+  asset: ImmichAsset;
+  /** `duplicate`: Immich already had this exact file (a retry after a dropped connection). */
+  status: 'created' | 'duplicate';
+}
+
+/** Largest photo the app uploads (the original, as the phone camera made it). */
+export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+/** Image types the upload accepts (the request `Content-Type`). */
+export const UPLOAD_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+] as const;
 
 export interface ImmichAssetPage {
   items: ImmichAsset[];

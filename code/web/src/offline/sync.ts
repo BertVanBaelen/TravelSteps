@@ -2,6 +2,12 @@ import type { PostDetail, PostInput } from '@travelsteps/shared';
 import { ApiError, api, errorMessage } from '../api';
 import { messages } from '../i18n/store';
 import { db, legacyMigration, withTimeout, type OutboxItem } from './db';
+import {
+  cleanupLocalPhotos,
+  forgetLocalPhotos,
+  resolvePhotoIds,
+  uploadPendingPhotos,
+} from './photos';
 
 export type SyncEvent =
   { type: 'published'; postId: string; title: string } | { type: 'unauthorized' };
@@ -36,8 +42,11 @@ type Result = 'next' | 'stop';
 
 async function send(item: OutboxItem): Promise<Result> {
   try {
-    const post = await savePost(item.id, item.isNew, item.input);
+    // Photos taken in the app go to Immich first; their local ids become Immich ids.
+    const photos = await resolvePhotoIds(item.input.photos ?? []);
+    const post = await savePost(item.id, item.isNew, { ...item.input, photos });
     await db.outbox.delete(item.id);
+    void forgetLocalPhotos(item.input.photos ?? []);
     emit({ type: 'published', postId: post.id, title: post.title });
     return 'next';
   } catch (err) {
@@ -91,7 +100,11 @@ export async function syncOutbox(): Promise<void> {
 
 /** Starts syncing on reconnect, when the app becomes visible and periodically. */
 export function startSync(): () => void {
-  const run = () => void syncOutbox();
+  const run = () => {
+    void syncOutbox();
+    void uploadPendingPhotos();
+  };
+  void cleanupLocalPhotos();
   const onVisible = () => {
     if (document.visibilityState === 'visible') run();
   };
@@ -123,8 +136,11 @@ export async function keepMine(id: string): Promise<void> {
 
 /** Conflict: drop the local version. */
 export async function discardItem(id: string): Promise<void> {
+  const [item, draft] = await Promise.all([db.outbox.get(id), db.drafts.get(id)]);
   await db.transaction('rw', db.outbox, db.drafts, async () => {
     await db.outbox.delete(id);
     await db.drafts.delete(id);
   });
+  // Photos taken for a step that is thrown away go with it (never from Immich).
+  await forgetLocalPhotos([...(item?.input.photos ?? []), ...(draft?.input.photos ?? [])]);
 }

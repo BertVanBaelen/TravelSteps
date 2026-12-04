@@ -2,9 +2,17 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { assetIdSchema, isTraveller, type MediaSize } from '@travelsteps/shared';
+import {
+  UPLOAD_MAX_BYTES,
+  UPLOAD_TYPES,
+  assetIdSchema,
+  isTraveller,
+  type MediaSize,
+  type UploadResult,
+} from '@travelsteps/shared';
 import { currentUser, requireTraveller } from '../auth/guard.js';
 import { HttpError, forbidden, notFound } from '../errors.js';
+import { cleanFileName, parseTakenAt, sameImageType, sniffImage } from '../immich/upload.js';
 
 const pageQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -25,6 +33,46 @@ export async function immichRoutes(app: FastifyInstance): Promise<void> {
     if (q.q) return client.search(q.q, q.page, q.size);
     return client.timeline(q.page, q.size);
   });
+
+  // A photo is sent as the raw request body (no multipart plugin); the details are in headers.
+  app.addContentTypeParser(
+    [...UPLOAD_TYPES],
+    { parseAs: 'buffer', bodyLimit: UPLOAD_MAX_BYTES },
+    (_req, body, done) => done(null, body),
+  );
+
+  app.post(
+    '/upload',
+    { bodyLimit: UPLOAD_MAX_BYTES, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req): Promise<UploadResult> => {
+      const me = currentUser(req);
+      const data = req.body;
+      const claimed = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+      if (!Buffer.isBuffer(data) || data.length === 0) {
+        throw new HttpError(400, 'UPLOAD_EMPTY', 'Er is geen foto meegestuurd.');
+      }
+      const sniffed = sniffImage(data);
+      if (!sniffed || !sameImageType(claimed, sniffed)) {
+        throw new HttpError(
+          415,
+          'UPLOAD_TYPE',
+          'Dit bestand is geen JPEG-, PNG-, WebP- of HEIC-foto.',
+        );
+      }
+      const client = immich.client(me.id);
+      const extension = sniffed === 'image/jpeg' ? 'jpg' : sniffed.slice(6);
+      const result = await client.upload(data, {
+        fileName: cleanFileName(req.headers['x-file-name'], `foto.${extension}`),
+        type: claimed,
+        takenAt: parseTakenAt(req.headers['x-taken-at'], new Date()),
+      });
+      req.log.info(
+        { userId: me.id, bytes: data.length, status: result.status },
+        'Foto naar Immich geüpload',
+      );
+      return result;
+    },
+  );
 
   app.get('/albums', async (req) => ({
     albums: await immich.client(currentUser(req).id).albums(),

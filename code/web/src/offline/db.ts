@@ -11,6 +11,8 @@ export interface Draft {
   input: PostInput;
   /** Raw stats fields, which may not be valid numbers yet. */
   statsForm?: StatsForm;
+  /** Section of the editor where the traveller left off (1 photos, 2 where and when, 3 story). */
+  section?: 1 | 2 | 3;
   savedAt: number;
 }
 
@@ -26,13 +28,42 @@ export interface OutboxItem {
   queuedAt: number;
 }
 
+/**
+ * A photo taken in the app that is not in Immich yet (or, once `assetId` is set, is but is still
+ * shown from this copy until its step is published).
+ */
+export interface LocalPhoto {
+  /** Client-chosen UUID; stands in for the Immich asset id in drafts and queued steps. */
+  id: string;
+  blob: Blob;
+  name: string;
+  /** When the photo was taken (ISO): the file's last-modified time. */
+  takenAt: string;
+  /** Where the phone was when the camera opened, if it knew. */
+  lat?: number;
+  lng?: number;
+  /** pending: waiting for a connection; uploading; error: refused, needs the traveller. */
+  status: 'pending' | 'uploading' | 'error';
+  error?: string;
+  /** The Immich asset, once uploaded. */
+  assetId?: string;
+  createdAt: number;
+}
+
 class OfflineDb extends Dexie {
   drafts!: EntityTable<Draft, 'id'>;
   outbox!: EntityTable<OutboxItem, 'id'>;
+  photos!: EntityTable<LocalPhoto, 'id'>;
 
   constructor() {
     super('travelsteps');
     this.version(1).stores({ drafts: 'id, savedAt', outbox: 'id, queuedAt' });
+    // Additive: drafts and queued steps from version 1 keep working.
+    this.version(2).stores({
+      drafts: 'id, savedAt',
+      outbox: 'id, queuedAt',
+      photos: 'id, createdAt',
+    });
   }
 }
 

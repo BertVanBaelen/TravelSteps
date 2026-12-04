@@ -6,7 +6,7 @@ Travel blog (PWA) with a timeline, map and Immich photos for several travellers.
 Docker container (or Home Assistant add-on) on the Home Assistant server and is made publicly
 reachable through a Cloudflare Tunnel. The app is available in **Dutch and English**.
 
-Version **2.5.0** – changes per version (with screenshots) in [code/CHANGELOG.md](code/CHANGELOG.md).
+Version **2.8.0** – changes per version (with screenshots) in [code/CHANGELOG.md](code/CHANGELOG.md).
 Planned extensions: see the [V2 roadmap](V2%20roadmap.md); sharing and admin statistics are
 postponed to a later version ([`Analysis/VX/`](Analysis/VX/README.md)).
 
@@ -94,7 +94,7 @@ folder `/share/travelsteps` simply stays) and start. Then remove the local add-o
    docker compose up -d --build
    docker compose logs -f
    ```
-4. Check: `curl http://localhost:8080/api/health` → `{"status":"ok","version":"2.5.0"}`.
+4. Check: `curl http://localhost:8080/api/health` → `{"status":"ok","version":"2.8.0"}`.
 
 ## Cloudflare Tunnel
 
@@ -162,7 +162,7 @@ The app is available in **Dutch** (default) and **English**.
 | `ors_url`           | `ORS_URL`                          | ORS cloud            | Own OpenRouteService server (optional)                             |
 | `log_level`         | `LOG_LEVEL`                        | `info`               | `fatal` … `trace`                                                  |
 | `backup_keep`       | `BACKUP_KEEP`                      | `7`                  | Number of nightly backups to keep; `0` = off                       |
-| –                   | `TZ`                               | –                    | Time zone (determines when the nightly backup runs)                |
+| –                   | `TZ`                               | –                    | Time zone (nightly backup; fallback for the day reminder)          |
 
 In add-on mode the values come from the add-on options (`/data/options.json`). The active values
 and the status of Immich, routes, push and backups are shown in **profile menu → Admin panel**
@@ -176,7 +176,10 @@ One Immich address for the whole app; **each traveller has their own API key**.
    and restart.
 2. Each traveller creates a key in Immich via **Account settings → API keys → New API key**, with
    at least the permissions `asset.read`, `asset.view`, `asset.download`, `album.read` and
-   `server.about` (or all permissions).
+   `server.about` (or all permissions). To **take or upload photos in the app** (new step →
+   *Take photo*) the key also needs **`asset.upload`**; without it everything else keeps working
+   and the app says what is missing. Such photos go straight to the traveller's own Immich, not
+   into an album.
 3. The traveller enters the key in **Profile → Photo integration**, or the administrator via
    **Manage users → Photo integration**. The key is stored encrypted (AES-GCM, derived from
    `.session-secret`).
@@ -199,6 +202,12 @@ only in travels they can see. Revoking works immediately. Originals are never ca
 Walking, cycling and car segments then follow paths and roads; train, plane and boat are straight
 lines. Without a key (or when ORS cannot be reached) all segments are straight lines. Calculated
 routes are stored in the post.
+
+**Place search:** the same key makes the *Search a place or address* field in a new step search
+while you type (restaurants, hotels, streets, towns; results near the last place first). Without a
+key it uses the public Nominatim service and only searches when the traveller taps **Search**
+(Nominatim does not allow search-as-you-type). What is typed there and the coordinates around it
+are sent to that service; photos never are.
 
 ## Backups and restore
 

@@ -1,13 +1,16 @@
 import type { FastifyBaseLogger } from 'fastify';
 import {
   ROUTED_MODES,
+  haversineKm,
   lineLengthKm,
   segmentKey,
   simplify,
   straightSegment,
+  type GeocodeKind,
   type GeocodeResult,
   type LatLng,
   type Location,
+  type PlaceCandidates,
   type Segment,
   type TransportMode,
 } from '@travelsteps/shared';
@@ -35,11 +38,21 @@ interface OrsDirections {
   }[];
 }
 
+interface OrsFeature {
+  geometry?: { coordinates?: number[] };
+  properties?: {
+    label?: string;
+    name?: string;
+    locality?: string;
+    layer?: string;
+    category?: string[];
+    /** Reverse lookups: distance to the searched point in km. */
+    distance?: number;
+  };
+}
+
 interface OrsGeocode {
-  features?: {
-    geometry?: { coordinates?: number[] };
-    properties?: { label?: string; name?: string; locality?: string };
-  }[];
+  features?: OrsFeature[];
 }
 
 interface NominatimPlace {
@@ -47,7 +60,91 @@ interface NominatimPlace {
   lon?: string;
   display_name?: string;
   name?: string;
+  category?: string;
+  type?: string;
   address?: Record<string, string>;
+}
+
+/** A point the results are biased towards (never a restriction). */
+export interface Bias {
+  lat: number;
+  lng: number;
+}
+
+/** A venue within this distance of a picked point is offered as its name. */
+const VENUE_RADIUS_M = 30;
+/** An address within this distance of a picked point is offered as its name. */
+const ADDRESS_RADIUS_M = 60;
+/** OpenStreetMap tags that mean "a business or sight with a name" rather than an area. */
+const VENUE_CATEGORIES = new Set([
+  'amenity',
+  'tourism',
+  'shop',
+  'leisure',
+  'historic',
+  'craft',
+  'office',
+]);
+
+const townOf = (a: Record<string, string>): string | undefined =>
+  a.city ?? a.town ?? a.village ?? a.municipality ?? a.hamlet ?? a.suburb;
+
+/** "Hoofdstraat 12": street and number of a Nominatim address. */
+const streetOf = (a: Record<string, string>): string | undefined =>
+  a.road ? [a.road, a.house_number].filter(Boolean).join(' ') : undefined;
+
+const ORS_KINDS: Record<string, GeocodeKind> = {
+  venue: 'venue',
+  address: 'address',
+  street: 'address',
+};
+
+/** Short title and context of an OpenRouteService (Pelias) result. */
+function orsResult(f: OrsFeature, fallback: string): GeocodeResult | null {
+  const c = f.geometry?.coordinates;
+  if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
+  const label = f.properties?.label ?? fallback;
+  const title = f.properties?.name ?? label.split(',')[0]!.trim();
+  const context = label.startsWith(`${title}, `)
+    ? label.slice(title.length + 2)
+    : label.split(',').slice(1).join(',').trim();
+  return {
+    name: label,
+    lat: c[1]!,
+    lng: c[0]!,
+    kind: ORS_KINDS[f.properties?.layer ?? ''] ?? 'place',
+    title,
+    ...(context ? { context } : {}),
+  };
+}
+
+/** Kind, title and context of a Nominatim result (which needs `addressdetails`). */
+function nominatimResult(p: NominatimPlace, fallback: string): GeocodeResult | null {
+  const lat = Number(p.lat);
+  const lng = Number(p.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const a = p.address ?? {};
+  const label = p.display_name ?? p.name ?? fallback;
+  const venue = Boolean(p.name) && VENUE_CATEGORIES.has(p.category ?? '');
+  const street = streetOf(a);
+  const address =
+    !venue && (p.category === 'building' || p.category === 'highway' || p.type === 'house');
+  const title = venue
+    ? p.name!
+    : address && street
+      ? street
+      : p.name || label.split(',')[0]!.trim();
+  const context = [venue ? street : undefined, townOf(a), a.country]
+    .filter((x): x is string => Boolean(x) && x !== title)
+    .join(', ');
+  return {
+    name: label,
+    lat,
+    lng,
+    kind: venue ? 'venue' : address ? 'address' : 'place',
+    title,
+    ...(context ? { context } : {}),
+  };
 }
 
 export interface RoutingStatus {
@@ -193,46 +290,84 @@ export class RoutingService {
     return value;
   }
 
-  async search(text: string): Promise<GeocodeResult[]> {
+  /** One explicit search (the "Zoek" button): works with and without an OpenRouteService key. */
+  async search(text: string, bias?: Bias): Promise<GeocodeResult[]> {
+    return this.geocode('s', text, bias, (t, b) => this.searchUncached(t, b));
+  }
+
+  /**
+   * Search as you type: venues (restaurants, hotels, viewpoints…), addresses and places near the
+   * bias point. Needs OpenRouteService's autocomplete; the public Nominatim forbids it.
+   */
+  async suggest(text: string, bias?: Bias): Promise<GeocodeResult[]> {
+    if (!this.apiKey) {
+      throw new HttpError(
+        400,
+        'AUTOCOMPLETE_UNAVAILABLE',
+        'Zoeken tijdens het typen is niet ingesteld.',
+      );
+    }
+    return this.geocode('a', text, bias, (t, b) => this.orsSearch('autocomplete', t, b));
+  }
+
+  private async geocode(
+    prefix: string,
+    text: string,
+    bias: Bias | undefined,
+    load: (text: string, bias?: Bias) => Promise<GeocodeResult[]>,
+  ): Promise<GeocodeResult[]> {
+    // The bias is a ~10 km grid: the same question from the same area reuses the answer.
+    const area = bias ? `${bias.lat.toFixed(1)},${bias.lng.toFixed(1)}` : '';
     try {
-      return await this.cached(`s:${text.trim().toLowerCase()}`, () => this.searchUncached(text));
+      return await this.cached(`${prefix}:${text.trim().toLowerCase()}:${area}`, () =>
+        load(text, bias),
+      );
     } catch (err) {
       this.log?.warn({ err: String(err) }, 'Plaats zoeken mislukt');
       throw new HttpError(502, 'GEOCODE_FAILED', 'Zoeken naar plaatsen lukt nu niet.');
     }
   }
 
-  private async searchUncached(text: string): Promise<GeocodeResult[]> {
-    if (this.apiKey) {
-      const params = new URLSearchParams({ text, size: '6', lang: 'nl' });
-      const data = await this.fetchJson<OrsGeocode>(
-        `${this.baseUrl}/geocode/search?${params}`,
-        { headers: { Authorization: this.apiKey } },
-        GEOCODE_TIMEOUT_MS,
-      );
-      return (data.features ?? []).flatMap((f) => {
-        const c = f.geometry?.coordinates;
-        if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return [];
-        return [{ name: f.properties?.label ?? text, lat: c[1]!, lng: c[0]! }];
-      });
+  private async orsSearch(
+    endpoint: 'search' | 'autocomplete',
+    text: string,
+    bias?: Bias,
+  ): Promise<GeocodeResult[]> {
+    const params = new URLSearchParams({ text, size: '6', lang: 'nl' });
+    if (bias) {
+      params.set('focus.point.lat', String(bias.lat));
+      params.set('focus.point.lon', String(bias.lng));
     }
+    const data = await this.fetchJson<OrsGeocode>(
+      `${this.baseUrl}/geocode/${endpoint}?${params}`,
+      { headers: { Authorization: this.apiKey! } },
+      GEOCODE_TIMEOUT_MS,
+    );
+    return (data.features ?? []).flatMap((f) => orsResult(f, text) ?? []);
+  }
+
+  private async searchUncached(text: string, bias?: Bias): Promise<GeocodeResult[]> {
+    if (this.apiKey) return this.orsSearch('search', text, bias);
     const params = new URLSearchParams({
       q: text,
       format: 'jsonv2',
       limit: '6',
+      addressdetails: '1',
       'accept-language': 'nl',
     });
+    if (bias) {
+      // A preference for this area (about 55 km around), not a restriction.
+      const d = 0.5;
+      const box = [bias.lng - d, bias.lat + d, bias.lng + d, bias.lat - d];
+      params.set('viewbox', box.map((n) => Math.round(n * 1e4) / 1e4).join(','));
+      params.set('bounded', '0');
+    }
     const data = await this.fetchJson<NominatimPlace[]>(
       `${this.nominatimUrl}/search?${params}`,
       { headers: { 'User-Agent': USER_AGENT } },
       GEOCODE_TIMEOUT_MS,
     );
-    return data.flatMap((p) => {
-      const lat = Number(p.lat);
-      const lng = Number(p.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
-      return [{ name: p.display_name ?? p.name ?? text, lat, lng }];
-    });
+    return data.flatMap((p) => nominatimResult(p, text) ?? []);
   }
 
   /** Short place name for a point, or null when unknown/unavailable. */
@@ -277,5 +412,94 @@ export class RoutingService {
     );
     const a = data.address ?? {};
     return data.name || a.village || a.town || a.city || a.hamlet || data.display_name || null;
+  }
+
+  /**
+   * The names a picked point can get (venue, address, locality), from one upstream call.
+   * Empty when nothing is known or the lookup fails: never an error, the traveller can type.
+   */
+  async reversePlace(lat: number, lng: number): Promise<PlaceCandidates> {
+    try {
+      return await this.cached(`p:${lat.toFixed(4)},${lng.toFixed(4)}`, () =>
+        this.reversePlaceUncached(lat, lng),
+      );
+    } catch {
+      return {};
+    }
+  }
+
+  private async reversePlaceUncached(lat: number, lng: number): Promise<PlaceCandidates> {
+    if (this.apiKey) {
+      const params = new URLSearchParams({
+        'point.lat': String(lat),
+        'point.lon': String(lng),
+        size: '8',
+        lang: 'nl',
+      });
+      const data = await this.fetchJson<OrsGeocode>(
+        `${this.baseUrl}/geocode/reverse?${params}`,
+        { headers: { Authorization: this.apiKey } },
+        GEOCODE_TIMEOUT_MS,
+      );
+      const features = data.features ?? [];
+      const meters = (f: OrsFeature) => (f.properties?.distance ?? Infinity) * 1000;
+      const venue = features.find(
+        (f) => f.properties?.layer === 'venue' && meters(f) <= VENUE_RADIUS_M,
+      );
+      const address = features.find(
+        (f) => f.properties?.layer === 'address' && meters(f) <= ADDRESS_RADIUS_M,
+      );
+      const p = features[0]?.properties;
+      const locality = p?.locality ?? p?.name ?? p?.label;
+      return {
+        ...(venue?.properties?.name
+          ? {
+              venue: {
+                name: venue.properties.name,
+                ...(venue.properties.category?.[0] ? { kind: venue.properties.category[0] } : {}),
+                distanceM: Math.round(meters(venue)),
+              },
+            }
+          : {}),
+        ...(address?.properties?.label ? { address: address.properties.label } : {}),
+        ...(locality ? { locality } : {}),
+      };
+    }
+    const params = new URLSearchParams({
+      lat: String(lat),
+      lon: String(lng),
+      format: 'jsonv2',
+      zoom: '18',
+      addressdetails: '1',
+      'accept-language': 'nl',
+    });
+    const data = await this.fetchJson<NominatimPlace>(
+      `${this.nominatimUrl}/reverse?${params}`,
+      { headers: { 'User-Agent': USER_AGENT } },
+      GEOCODE_TIMEOUT_MS,
+    );
+    const a = data.address ?? {};
+    const found = { lat: Number(data.lat), lng: Number(data.lon) };
+    const meters =
+      Number.isFinite(found.lat) && Number.isFinite(found.lng)
+        ? haversineKm([lat, lng], [found.lat, found.lng]) * 1000
+        : Infinity;
+    const street = streetOf(a);
+    const town = [a.postcode, townOf(a)].filter(Boolean).join(' ');
+    const address = street ? [street, town].filter(Boolean).join(', ') : undefined;
+    const locality = townOf(a) ?? data.name;
+    return {
+      ...(data.name && VENUE_CATEGORIES.has(data.category ?? '') && meters <= VENUE_RADIUS_M
+        ? {
+            venue: {
+              name: data.name,
+              ...(data.type ? { kind: data.type } : {}),
+              distanceM: Math.round(meters),
+            },
+          }
+        : {}),
+      ...(address && meters <= ADDRESS_RADIUS_M ? { address } : {}),
+      ...(locality ? { locality } : {}),
+    };
   }
 }

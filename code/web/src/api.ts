@@ -24,19 +24,43 @@ export function onUnauthorized(listener: Listener): () => void {
 
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown } = {},
+  options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { [CSRF_HEADER]: CSRF_VALUE };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  return send<T>(path, {
+    method: options.method ?? 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
+  });
+}
 
+/** POST a file as the raw request body (photo upload); `headers` carry its details. */
+export function apiUpload<T>(
+  path: string,
+  file: Blob,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  return send<T>(path, {
+    method: 'POST',
+    headers: { [CSRF_HEADER]: CSRF_VALUE, 'Content-Type': file.type, ...headers },
+    body: file,
+  });
+}
+
+async function send<T>(
+  path: string,
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: BodyInit;
+    signal?: AbortSignal;
+  },
+): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
-      method: options.method ?? 'GET',
-      credentials: 'same-origin',
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
+    res = await fetch(`/api${path}`, { ...init, credentials: 'same-origin' });
   } catch {
     throw new ApiError(0, 'NETWORK', messages().errors.network);
   }
@@ -63,6 +87,8 @@ export function errorMessage(err: unknown): string {
   const m = messages().errors;
   if (!(err instanceof ApiError)) return m.generic;
   if (err.status === 0) return m.network;
+  // A refused photo: the message was written (and translated) on this device.
+  if (err.code === 'PHOTO_UPLOAD') return err.message;
   // Server texts are Dutch and sometimes more specific (validation details, waiting time).
   if (err.fromServer && getLanguage() === DEFAULT_LANGUAGE) return err.message;
   const codes: Record<string, string | undefined> = m.codes;

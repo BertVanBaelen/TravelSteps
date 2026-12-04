@@ -126,6 +126,7 @@ export async function travelRoutes(app: FastifyInstance): Promise<void> {
   app.put<DayParams>('/:id/rest-days/:day', async (req) => {
     const { me, travel, day } = restDayTravel(req);
     content.setRestDay(travel.id, day, me.id);
+    ctx.notifications.dropReminders(travel.id, day);
     return { travel: toTravelSummary(ctx, travel, me) };
   });
 

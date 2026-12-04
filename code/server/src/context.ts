@@ -9,6 +9,7 @@ import { UserRepository, type UserRecord } from './users/repository.js';
 import { ContentStore } from './content/store.js';
 import { ImmichService, KeyBox } from './immich/keys.js';
 import { NotificationService } from './notifications/service.js';
+import { ReminderScheduler } from './notifications/reminders.js';
 import { SocialRepository } from './social/repository.js';
 import { RoutingService } from './routing/service.js';
 import { BackupService } from './backup.js';
@@ -26,6 +27,7 @@ export interface AppContext {
   social: SocialRepository;
   immich: ImmichService;
   notifications: NotificationService;
+  reminders: ReminderScheduler;
   routing: RoutingService;
   backups: BackupService;
   trust: TrustRepository;
@@ -38,6 +40,14 @@ export function createContext(config: AppConfig, db: DB, log?: FastifyBaseLogger
   const users = new UserRepository(db);
   const content = new ContentStore(db, log);
   const trust = new TrustRepository(db);
+  const notifications = new NotificationService(
+    db,
+    content,
+    users,
+    config.dataDir,
+    config.publicUrl,
+    log,
+  );
   const deps = {
     canView: (actor: Actor, travelId: string) => content.canView(actor, travelId),
     isTrusted: (ownerId: string, trustedId: string) => trust.isTrusted(ownerId, trustedId),
@@ -55,14 +65,8 @@ export function createContext(config: AppConfig, db: DB, log?: FastifyBaseLogger
     content,
     social: new SocialRepository(db),
     immich: new ImmichService(config.immichUrl, users, new KeyBox(config.sessionSecret)),
-    notifications: new NotificationService(
-      db,
-      content,
-      users,
-      config.dataDir,
-      config.publicUrl,
-      log,
-    ),
+    notifications,
+    reminders: new ReminderScheduler(db, users, content, notifications, log),
     routing: new RoutingService(config.orsApiKey, config.orsUrl, log),
     backups: new BackupService(db, config.dataDir, config.backupKeep ?? 0, log),
     avatarDir: path.join(config.dataDir, 'uploads', 'avatars'),

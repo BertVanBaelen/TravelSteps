@@ -1,8 +1,17 @@
-import type { ImmichAlbum, ImmichAsset, ImmichAssetPage, MediaSize } from '@travelsteps/shared';
+import crypto from 'node:crypto';
+import type {
+  ImmichAlbum,
+  ImmichAsset,
+  ImmichAssetPage,
+  MediaSize,
+  UploadResult,
+} from '@travelsteps/shared';
 import { HttpError, notFound } from '../errors.js';
 
 const TIMEOUT_MS = 15_000;
 const MEDIA_TIMEOUT_MS = 60_000;
+/** A 25 MB photo over a slow home connection. */
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 /** Subset of the Immich asset response we use. */
 interface RawAsset {
@@ -78,6 +87,8 @@ export class ImmichClient {
       body?: unknown;
       headers?: Record<string, string>;
       timeoutMs?: number;
+      /** Our own error for these Immich statuses, instead of the generic ones. */
+      errors?: Partial<Record<number, HttpError>>;
     } = {},
   ): Promise<Response> {
     if (!this.baseUrl || !this.apiKey) throw notConfigured();
@@ -88,14 +99,27 @@ export class ImmichClient {
         headers: {
           'x-api-key': this.apiKey,
           accept: 'application/json',
-          ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+          // A FormData body sets its own multipart content type (with the boundary).
+          ...(init.body !== undefined && !(init.body instanceof FormData)
+            ? { 'content-type': 'application/json' }
+            : {}),
           ...init.headers,
         },
-        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        body:
+          init.body === undefined
+            ? undefined
+            : init.body instanceof FormData
+              ? init.body
+              : JSON.stringify(init.body),
         signal: AbortSignal.timeout(init.timeoutMs ?? TIMEOUT_MS),
       });
     } catch {
       throw new HttpError(502, 'IMMICH_UNREACHABLE', 'Immich is niet bereikbaar.');
+    }
+    const custom = init.errors?.[res.status];
+    if (custom) {
+      await res.body?.cancel();
+      throw custom;
     }
     if (res.status === 401 || res.status === 403) {
       await res.body?.cancel();
@@ -177,6 +201,57 @@ export class ImmichClient {
 
   async asset(id: string): Promise<ImmichAsset> {
     return toAsset(await this.json<RawAsset>(`/assets/${encodeURIComponent(id)}`));
+  }
+
+  /**
+   * Adds a photo to the library of this key's owner. The SHA-1 goes along as the checksum, so
+   * sending the same file again (a retry after a dropped connection) returns the existing asset
+   * with status `duplicate` instead of a second copy.
+   */
+  async upload(
+    data: Buffer,
+    meta: { fileName: string; type: string; takenAt: Date },
+  ): Promise<UploadResult> {
+    const sha1 = crypto.createHash('sha1').update(data).digest('hex');
+    const form = new FormData();
+    form.set('deviceAssetId', `travelsteps-${sha1}`);
+    form.set('deviceId', 'travelsteps');
+    form.set('fileCreatedAt', meta.takenAt.toISOString());
+    form.set('fileModifiedAt', meta.takenAt.toISOString());
+    form.set('assetData', new Blob([new Uint8Array(data)], { type: meta.type }), meta.fileName);
+    const res = await this.request('/assets', {
+      method: 'POST',
+      body: form,
+      headers: { 'x-immich-checksum': sha1 },
+      timeoutMs: UPLOAD_TIMEOUT_MS,
+      errors: {
+        403: new HttpError(
+          403,
+          'IMMICH_UPLOAD_FORBIDDEN',
+          "Je Immich-sleutel mag geen foto's uploaden. Voeg het recht asset.upload toe aan de sleutel.",
+        ),
+        400: new HttpError(400, 'IMMICH_UPLOAD_REJECTED', 'Immich neemt deze foto niet aan.'),
+        413: new HttpError(
+          413,
+          'IMMICH_UPLOAD_TOO_LARGE',
+          'Immich neemt deze foto niet aan: te groot.',
+        ),
+      },
+    });
+    const created = (await res.json()) as { id: string; status?: string };
+    const status = created.status === 'duplicate' ? 'duplicate' : 'created';
+    // Immich processes the file afterwards: no EXIF yet, so a failed lookup is no failure.
+    const asset = await this.asset(created.id).catch((): ImmichAsset => ({
+      id: created.id,
+      takenAt: meta.takenAt.toISOString(),
+      fileName: meta.fileName,
+      width: null,
+      height: null,
+      lat: null,
+      lng: null,
+      place: null,
+    }));
+    return { asset, status };
   }
 
   /** Streams an image; conditional request headers are passed through. */

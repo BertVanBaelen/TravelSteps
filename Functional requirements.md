@@ -90,8 +90,11 @@ A step consists of:
 Each location can be added via:
 - current GPS position,
 - tapping on a map,
-- searching a place name (geocoding),
+- searching a place name or address (geocoding; **while typing** when an OpenRouteService key is set, otherwise with a **Zoek** button on Nominatim, which forbids search-as-you-type) (V3-7),
 - the EXIF GPS data of a selected photo.
+
+- **Names (V3-7):** a new place gets the name of its town; **Andere naam kiezen** offers the venue, the address and the town of that spot, **Andere plek zoeken** replaces a place by a search result, and dragging a marker renames a name that was found automatically (a name the traveller typed or chose is kept, with **Naam bij deze plek zoeken**). Offline a place stays unnamed (its coordinates are the placeholder) until the traveller names it.
+- The four common transport modes (lopen, fietsen, auto, boot) are shown, **Meer** shows the rest.
 
 Locations are ordered. Per segment (between two consecutive points) a **transport mode** is chosen: lopen, fietsen, auto, trein, vliegtuig, boot.
 - lopen / fietsen / auto: route calculated via a routing service along roads/trails.
@@ -109,6 +112,9 @@ Locations are ordered. Per segment (between two consecutive points) a **transpor
 ### Create/edit (travellers)
 - Works **offline** in the PWA: title, description, stats, locations and transport modes can be written offline and saved as a draft on the device.
 - Photos from Immich can only be picked when online, and only with an Immich key set. A draft without photos can be published; or photos are added once online.
+- **Guided editor (V3-7):** a new step is written in three parts, **Foto's → Waar, wanneer → Verhaal**, with a progress bar and a bottom bar (Bewaar als concept · Verder / Publiceren). Finished parts fold up to a one-line summary; an existing step opens with all three folded. A draft remembers the part it was in. Photos can be skipped.
+- **Suggestions from photos (V3-7):** after choosing photos the travel (the one whose dates contain the photos), the day and time (first photo) and the places (photos within 500 m form one place, named after the place Immich found) are suggested, with a note and "uit foto IMG_…" per place. A suggestion never overwrites what the traveller changed, and an existing or restored step is never changed by its photos.
+- **Photo taken in the app (V3-7):** **Foto maken** (phone camera; **Foto uploaden** on a computer) stores the photo on the device and uploads it to the traveller's **own Immich** (no album; the app writes no position into Immich). It shows its state (Uploaden…, Wacht op verbinding, In Immich, Niet gelukt + Opnieuw proberen). Offline it stays on the device and is uploaded when the connection returns; a step that uses it can be saved offline and publishes once the photo has an Immich id. Needs the Immich permission `asset.upload`; viewers cannot upload.
 - Drafts are synced/uploaded automatically when the connection returns. Sync status is visible ("Concept", "Wacht op verbinding", "Gepubliceerd").
 
 ## Original photos
@@ -123,8 +129,10 @@ Locations are ordered. Per segment (between two consecutive points) a **transpor
   - a new step by a traveller you're **subscribed** to (only for travels you may see),
   - a new step by a **co-member** in a shared travel (automatic, no subscription needed),
   - a **travel invitation**,
-  - a **like** or **comment** on your own step.
+  - a **like** or **comment** on your own step,
+  - a **day reminder** (see below).
 - Only sent when a step is first published (also when an offline draft is synced later), not on edits.
+- **Day reminder (V3-6):** travellers (and the admin) get "Dag 7 vergeten?" when a day of an ongoing travel they may write in has no step and is not a rest day. Sent once per user, travel and day, at the chosen time (default **21:00**, in the user's own time zone, which the app reports; the server time zone is the fallback), within 10 minutes of that time – a reminder missed because the server was off is not sent later. Not sent to viewers, for ended or future travels, or when switched off. It has two actions: **Stap schrijven** (new step on that day) and **Het was een rustdag** (marks the day, needs a connection; in the push message itself on browsers that support action buttons). It disappears when a step is written for that day or the day is marked as a rest day. Switch and time are in Profiel › Meldingen.
 - **Subscribing:** a bell icon next to the selected traveller in the header toggles the subscription to that traveller. The bell is hidden when "Iedereen" is selected. Subscriptions can also be managed in Profiel.
 - **Install banner on phones:** on iPhone and Android, when the app is not installed on the home screen, a bar at the top says "Je ontvangt geen meldingen zolang de app niet op je beginscherm staat" with an **Installeren** button. Android shows the install dialog; iPhone shows short instructions (Deel → "Zet op beginscherm"). Not shown on desktop or when installed; can be dismissed for the current session.
 
@@ -171,8 +179,10 @@ Locations are ordered. Per segment (between two consecutive points) a **transpor
 
 ### Fotobibliotheek (picture library)
 - Shows **only photos used in steps** of the selected blog and travel (context bar).
-- Two views: grouped **by date** and grouped **by travel**.
-- Tap a photo for full-screen view with a link to its step.
+- Two views (switch at the top): **Per stap** (default; one group per step with its day badge, the step title as a link, and the number of photos) and **Per datum** (one group per calendar day). Both show the same photos. With "Alle reizen" selected a step group also names its travel (V3-8).
+- Large square thumbnails: 2 columns on a phone, 3 on a tablet, 4 (5 on very wide screens) on a desktop; the breakpoints are in em, so the layout follows the text size.
+- Tap a photo for full-screen view with a link to its step (and Download origineel when allowed).
+- **Diavoorstelling (V3-8):** a button over the shown photos starts a full-screen slideshow, **oldest step first** (the photos of a step in their own order). The photo is shown whole with the day badge and step title **under** it, and "3 / 13". It advances every 5 seconds and stops after the last photo. Buttons **Vorige**, **Pauzeren/Afspelen**, **Volgende** and **Sluiten** (48 px, with text); arrow keys, space and Esc work, so does a swipe; focus stays inside and returns to the button on close. Photos use the preview size; a photo that cannot be loaded (offline, not cached) is skipped.
 
 ### Profiel
 - Change profile picture (upload or – travellers with an Immich key – choose from Immich), display name, password.
@@ -182,7 +192,7 @@ Locations are ordered. Per segment (between two consecutive points) a **transpor
 - Logout.
 
 ### Meldingen (bell)
-- List of notifications, newest first; tapping one opens the step/travel/invitation.
+- List of notifications grouped under **Vandaag** (with the unread count), **Deze week** and **Eerder**, newest first; every row has the avatar, an icon for the type, one short line, the time and the step's photo. Several likes on one step on one day are one row; opening it marks all of them as read. Tapping a row opens the step/travel/invitation. A type the app does not know shows a generic line.
 - **Unread count badge** on the bell (top bar on a phone, rail/sidebar on wider screens); mark one or all as read.
 
 ### Beheer (admin only)

@@ -3,10 +3,11 @@ import L from 'leaflet';
 import {
   segmentKey,
   type GeocodeResult,
-  type ImmichAsset,
   type LatLng,
   type Location,
+  type PlaceCandidates,
   type RoutePreview,
+  type RoutingCapabilities,
   type Segment,
   type TransportMode,
 } from '@travelsteps/shared';
@@ -14,12 +15,16 @@ import { api, errorMessage } from '../api';
 import { useT } from '../i18n';
 import { formatNumber } from '../lib/format';
 import { DEFAULT_COLOR, createMap, drawSegment, fitTo, lineStyle } from '../lib/map';
+import { clusterPhotos, type PhotoPoint } from '../lib/places';
 import { useOnline } from '../offline/db';
 import { Alert } from './Field';
 
-import { MapIcon, PhotoIcon, PinIcon, SearchIcon } from './icons';
+import { MapIcon, PhotoIcon, PinIcon } from './icons';
 import { Listbox } from './Listbox';
+import { ModeChips } from './ModeChips';
 import { modeOptions } from './ModeIcon';
+import { PlaceSearch, type Bias } from './PlaceSearch';
+import { pointKey, type PlaceNaming } from './placeNaming';
 
 export interface RouteValue {
   locations: Location[];
@@ -30,13 +35,21 @@ export interface RouteValue {
 interface Props {
   value: RouteValue;
   onChange: (v: RouteValue) => void;
+  /** Names the places (lives in the editor page); see `usePlaceNaming`. */
+  names: PlaceNaming;
   travelId: string;
   postId?: string;
   /** ISO date of the post (decides which post comes before it). */
   date: string;
-  photos: string[];
+  /** Photos of the step: how many, and what they know about time and place. */
+  photoCount: number;
+  photoPoints: PhotoPoint[];
+  /** Small texts under a place ("uit foto IMG_4102"), by "lat,lng". */
+  hints?: Record<string, string>;
   /** Called with the totals of a calculated route. */
   onRoute?: (preview: RoutePreview) => void;
+  /** The traveller changed the places by hand (so suggestions leave them alone). */
+  onEdit?: () => void;
 }
 
 const sameLoc = (a: Location | undefined, b: Location | undefined) =>
@@ -73,14 +86,22 @@ function markerIcon(n: number): L.DivIcon {
   });
 }
 
+/** Names offered for a point, as chips (the current name is left out). */
+type NameChoices =
+  { index: number; status: 'loading' } | { index: number; status: 'ready'; place: PlaceCandidates };
+
 export function LocationEditor({
   value,
   onChange,
+  names,
   travelId,
   postId,
   date,
-  photos,
+  photoCount,
+  photoPoints,
+  hints = {},
   onRoute,
+  onEdit,
 }: Props) {
   const msg = useT();
   const online = useOnline();
@@ -88,75 +109,67 @@ export function LocationEditor({
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const [addMode, setAddMode] = useState(false);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<GeocodeResult[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [routeInfo, setRouteInfo] = useState<RoutePreview | null>(null);
   const [routing, setRouting] = useState(false);
-  // Points whose place name is still being looked up ("lat,lng").
-  const [naming, setNaming] = useState<ReadonlySet<string>>(() => new Set());
+  const [autocomplete, setAutocomplete] = useState(false);
+  const [choices, setChoices] = useState<NameChoices | null>(null);
+  /** Index of the place that is being replaced through a new search. */
+  const [replacing, setReplacing] = useState<number | null>(null);
+  const [fromHints, setFromHints] = useState<Record<string, string>>({});
 
   // Latest value for map event handlers.
   const valueRef = useRef(value);
   valueRef.current = value;
   const addModeRef = useRef(addMode);
   addModeRef.current = addMode;
+  const namesRef = useRef(names);
+  namesRef.current = names;
+  /** Where the traveller moved the map to: the best guess of where they want to search. */
+  const movedTo = useRef<Bias | null>(null);
+  const routeInfoRef = useRef(routeInfo);
+  routeInfoRef.current = routeInfo;
+  const photoPointsRef = useRef(photoPoints);
+  photoPointsRef.current = photoPoints;
 
-  const update = (next: RouteValue) =>
+  const update = (next: RouteValue, byTraveller = true) => {
+    if (byTraveller) onEdit?.();
     onChange(normalizeRoute(next, valueRef.current.locations[0]));
+  };
 
-  async function nameFor(lat: number, lng: number): Promise<string | undefined> {
-    if (!navigator.onLine) return undefined;
-    try {
-      const r = await api<{ name: string | null }>(`/routing/reverse?lat=${lat}&lng=${lng}`);
-      return r.name?.slice(0, 120) ?? undefined;
-    } catch {
-      return undefined;
-    }
+  // Search while typing only exists with an OpenRouteService key; the server says which.
+  useEffect(() => {
+    if (!online) return;
+    api<RoutingCapabilities>('/routing/capabilities')
+      .then((c) => setAutocomplete(c.autocomplete))
+      .catch(() => undefined);
+  }, [online]);
+
+  /** Results are biased towards (never restricted to) the area the traveller is working in. */
+  function searchBias(): Bias | null {
+    const last = valueRef.current.locations.at(-1);
+    const photo = photoPointsRef.current.find((p) => p.lat !== null && p.lng !== null);
+    const arrival = routeInfoRef.current?.arrival?.geometry?.[0];
+    return (
+      movedTo.current ??
+      (last ? { lat: last.lat, lng: last.lng } : null) ??
+      (photo ? { lat: photo.lat!, lng: photo.lng! } : null) ??
+      (arrival ? { lat: arrival[0], lng: arrival[1] } : null)
+    );
   }
 
-  const pointKey = (p: { lat: number; lng: number }) => `${p.lat},${p.lng}`;
-
-  /**
-   * Adds the points right away (so the marker shows instantly) and looks up missing place names
-   * in the background; a name arrives later unless the traveller typed one in the meantime.
-   */
-  async function addPoints(points: Location[], lookupNames: boolean) {
+  /** Adds the points right away; the names arrive from `usePlaceNaming` when they have none. */
+  function addPoints(points: Location[]) {
     const current = valueRef.current;
     const locations = [...current.locations];
-    const added: Location[] = [];
     for (const p of points) {
       const loc = { lat: round6(p.lat), lng: round6(p.lng), ...(p.name ? { name: p.name } : {}) };
       if (locations.length >= 50) break;
       if (sameLoc(locations[locations.length - 1], loc)) continue;
       locations.push(loc);
-      added.push(loc);
     }
     update({ ...current, locations });
-
-    const unnamed = lookupNames ? added.filter((p) => !p.name) : [];
-    if (unnamed.length === 0) return;
-    const keys = unnamed.map(pointKey);
-    setNaming((s) => new Set([...s, ...keys]));
-    await Promise.all(
-      unnamed.map(async (p) => {
-        const name = await nameFor(p.lat, p.lng);
-        setNaming((s) => {
-          const next = new Set(s);
-          next.delete(pointKey(p));
-          return next;
-        });
-        if (!name) return;
-        const latest = valueRef.current;
-        const i = latest.locations.findIndex((l) => !l.name && l.lat === p.lat && l.lng === p.lng);
-        if (i < 0) return;
-        update({
-          ...latest,
-          locations: latest.locations.map((l, j) => (j === i ? { ...l, name } : l)),
-        });
-      }),
-    );
   }
 
   const addPointsRef = useRef(addPoints);
@@ -169,7 +182,12 @@ export function LocationEditor({
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (!addModeRef.current) return;
       setAddMode(false);
-      void addPointsRef.current([{ lat: e.latlng.lat, lng: e.latlng.lng }], true);
+      addPointsRef.current([{ lat: e.latlng.lat, lng: e.latlng.lng }]);
+    });
+    // Only a drag by the traveller counts (fitting the view to the points does not).
+    map.on('dragend', () => {
+      const c = map.getCenter();
+      movedTo.current = { lat: c.lat, lng: c.lng };
     });
     mapRef.current = map;
     layerRef.current = L.layerGroup().addTo(map);
@@ -217,11 +235,12 @@ export function LocationEditor({
       marker.on('dragend', () => {
         const p = marker.getLatLng();
         const current = valueRef.current;
+        const from = current.locations[i];
+        if (!from) return;
+        const moved = namesRef.current.drag(from, { lat: round6(p.lat), lng: round6(p.lng) });
         update({
           ...current,
-          locations: current.locations.map((l, j) =>
-            j === i ? { ...l, lat: round6(p.lat), lng: round6(p.lng) } : l,
-          ),
+          locations: current.locations.map((l, j) => (j === i ? moved : l)),
         });
       });
     });
@@ -316,42 +335,40 @@ export function LocationEditor({
       ).catch(() => {
         throw new Error(msg.locations.gpsFailed);
       });
-      await addPoints([{ lat: pos.coords.latitude, lng: pos.coords.longitude }], true);
+      addPoints([{ lat: pos.coords.latitude, lng: pos.coords.longitude }]);
     });
   }
 
-  function search() {
-    if (query.trim().length < 2) return;
-    void run('search', async () => {
-      const r = await api<{ results: GeocodeResult[] }>(
-        `/routing/search?q=${encodeURIComponent(query.trim())}`,
-      );
-      setResults(r.results);
-    });
-  }
-
+  /** One place per group of photos (a photo within 500 m of the last one is the same place). */
   function fromPhotos() {
-    void run('photos', async () => {
-      const assets = await Promise.all(
-        photos.map((id) =>
-          api<{ asset: ImmichAsset }>(`/immich/assets/${id}`)
-            .then((r) => r.asset)
-            .catch(() => null),
-        ),
-      );
-      const withGps = assets
-        .filter((a): a is ImmichAsset => !!a && a.lat !== null && a.lng !== null)
-        .sort((a, b) => (a.takenAt ?? '').localeCompare(b.takenAt ?? ''));
-      if (withGps.length === 0) throw new Error(msg.locations.noPhotoGps);
-      await addPoints(
-        withGps.map((a) => ({
-          lat: a.lat!,
-          lng: a.lng!,
-          ...(a.place ? { name: a.place.slice(0, 120) } : {}),
-        })),
-        true,
-      );
-    });
+    setError(null);
+    const clusters = clusterPhotos(photoPoints);
+    if (clusters.length === 0) {
+      setError(msg.locations.noPhotoGps);
+      return;
+    }
+    const next: Record<string, string> = {};
+    for (const c of clusters) {
+      if (c.from) next[pointKey(c)] = msg.locations.fromPhoto(c.from);
+    }
+    setFromHints((h) => ({ ...h, ...next }));
+    addPoints(
+      clusters.map((c) => ({ lat: c.lat, lng: c.lng, ...(c.name ? { name: c.name } : {}) })),
+    );
+  }
+
+  /** A search result becomes a new place, named after it. */
+  function pickResult(r: GeocodeResult) {
+    addPoints([{ lat: r.lat, lng: r.lng, name: (r.title ?? r.name.split(',')[0]!).slice(0, 120) }]);
+  }
+
+  /** "Andere plek zoeken": the result replaces this place, with its name. */
+  function replaceWith(i: number, r: GeocodeResult) {
+    const name = (r.title ?? r.name.split(',')[0]!).slice(0, 120);
+    const loc = { lat: round6(r.lat), lng: round6(r.lng), name };
+    names.claim(loc);
+    update({ ...value, locations: value.locations.map((l, j) => (j === i ? loc : l)) });
+    setReplacing(null);
   }
 
   const setLocation = (i: number, patch: Partial<Location>) =>
@@ -367,28 +384,72 @@ export function LocationEditor({
     update({ ...value, locations });
   }
 
-  const remove = (i: number) =>
+  const remove = (i: number) => {
+    setChoices(null);
+    setReplacing(null);
     update({ ...value, locations: value.locations.filter((_, j) => j !== i) });
+  };
 
   const setMode = (i: number, mode: TransportMode) =>
     update({ ...value, segments: value.segments.map((s, j) => (j === i ? { mode } : s)) });
+
+  /** Shows (or hides) the names this spot can have: the place, the address, the locality. */
+  function toggleNames(i: number) {
+    if (choices?.index === i) {
+      setChoices(null);
+      return;
+    }
+    const loc = value.locations[i];
+    if (!loc) return;
+    setChoices({ index: i, status: 'loading' });
+    api<{ place?: PlaceCandidates }>(`/routing/reverse?lat=${loc.lat}&lng=${loc.lng}&place=1`)
+      .then((r) =>
+        setChoices((c) =>
+          c?.index === i ? { index: i, status: 'ready', place: r.place ?? {} } : c,
+        ),
+      )
+      .catch(() =>
+        setChoices((c) => (c?.index === i ? { index: i, status: 'ready', place: {} } : c)),
+      );
+  }
+
+  function nameChips(i: number, place: PlaceCandidates) {
+    const current = value.locations[i]?.name;
+    const all = [
+      place.venue && {
+        key: 'venue',
+        name: place.venue.name,
+        label: msg.locations.venueName(
+          place.venue.name,
+          place.venue.kind ?? null,
+          place.venue.distanceM ?? null,
+        ),
+      },
+      place.address && { key: 'address', name: place.address, label: place.address },
+      place.locality && { key: 'locality', name: place.locality, label: place.locality },
+    ].filter((c): c is { key: string; name: string; label: string } => Boolean(c));
+    return all.filter((c) => c.name !== current).slice(0, 3);
+  }
 
   const noPlaces = value.locations.length === 0;
   const loadingLabel =
     busy === 'gps'
       ? msg.locations.locating
-      : busy === 'search'
-        ? msg.locations.searching
-        : busy === 'photos'
-          ? msg.locations.readingPhotos
-          : naming.size > 0
-            ? msg.locations.lookingUp
-            : routing
-              ? msg.locations.routing
-              : null;
+      : names.naming.size > 0
+        ? msg.locations.lookingUp
+        : routing
+          ? msg.locations.routing
+          : null;
 
   return (
     <div className="stack location-editor">
+      <PlaceSearch
+        autocomplete={autocomplete}
+        online={online}
+        bias={searchBias}
+        onPick={pickResult}
+      />
+
       <div className="row-actions">
         <button
           type="button"
@@ -410,62 +471,12 @@ export function LocationEditor({
           type="button"
           className="btn btn-small btn-secondary"
           onClick={fromPhotos}
-          disabled={!online || photos.length === 0 || busy !== null}
-          title={photos.length === 0 ? msg.locations.noPhotos : undefined}
+          disabled={photoCount === 0 || busy !== null}
+          title={photoCount === 0 ? msg.locations.noPhotos : undefined}
         >
-          <PhotoIcon /> {busy === 'photos' ? msg.loading : msg.locations.fromPhotos}
+          <PhotoIcon /> {msg.locations.fromPhotos}
         </button>
       </div>
-
-      <div className="loc-search">
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={online ? msg.locations.searchPlaceholder : msg.locations.searchOffline}
-          aria-label={msg.locations.search}
-          disabled={!online}
-          enterKeyHint="search"
-          onKeyDown={(e) => {
-            // Keep Enter from submitting the surrounding post form.
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              search();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="btn btn-small btn-secondary"
-          onClick={search}
-          disabled={!online || busy !== null}
-        >
-          <SearchIcon />
-          {busy === 'search' ? msg.loading : msg.locations.search}
-        </button>
-      </div>
-      {results && (
-        <ul className="loc-results">
-          {results.length === 0 && <li className="muted">{msg.locations.noResults}</li>}
-          {results.map((r, i) => (
-            <li key={i}>
-              <button
-                type="button"
-                className="btn-text"
-                onClick={() => {
-                  setResults(null);
-                  setQuery('');
-                  void addPoints(
-                    [{ lat: r.lat, lng: r.lng, name: r.name.split(',')[0]!.slice(0, 120) }],
-                    false,
-                  );
-                }}
-              >
-                {r.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       {error && <Alert kind="error">{error}</Alert>}
 
       <div className="editor-map-wrap" aria-busy={loadingLabel !== null}>
@@ -515,64 +526,141 @@ export function LocationEditor({
         <p className="muted">{msg.locations.empty}</p>
       ) : (
         <ol className="loc-list">
-          {value.locations.map((loc, i) => (
-            <li key={i}>
-              <div className="loc-row">
-                <span className="loc-num">{i + 1}</span>
-                <input
-                  value={loc.name ?? ''}
-                  onChange={(e) => setLocation(i, { name: e.target.value || undefined })}
-                  placeholder={
-                    naming.has(pointKey(loc))
-                      ? msg.locations.lookingUp
-                      : `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`
-                  }
-                  aria-label={msg.locations.name(i + 1)}
-                  maxLength={120}
-                />
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => move(i, -1)}
-                  disabled={i === 0}
-                  aria-label={msg.editor.moveUp}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => move(i, 1)}
-                  disabled={i === value.locations.length - 1}
-                  aria-label={msg.editor.moveDown}
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn btn-danger"
-                  onClick={() => remove(i)}
-                  aria-label={msg.common.delete}
-                >
-                  ×
-                </button>
-              </div>
-              {i < value.segments.length && (
-                <div className="loc-segment">
-                  <Listbox
-                    variant="compact"
-                    title={msg.locations.mode(i + 1, i + 2)}
-                    selected={value.segments[i]!.mode}
-                    onSelect={(id) => setMode(i, id as TransportMode)}
-                    options={modeOptions()}
+          {value.locations.map((loc, i) => {
+            const key = pointKey(loc);
+            const hint = hints[key] ?? fromHints[key];
+            return (
+              <li key={i}>
+                <div className="loc-row">
+                  <span className="loc-num">{i + 1}</span>
+                  <input
+                    value={loc.name ?? ''}
+                    onChange={(e) => {
+                      names.claim(loc);
+                      setLocation(i, { name: e.target.value || undefined });
+                    }}
+                    placeholder={
+                      names.naming.has(key)
+                        ? msg.locations.lookingUp
+                        : `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`
+                    }
+                    aria-label={msg.locations.name(i + 1)}
+                    maxLength={120}
                   />
-                  {value.segments[i]!.distanceKm !== undefined && (
-                    <span className="muted">{formatNumber(value.segments[i]!.distanceKm!)} km</span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => move(i, -1)}
+                    disabled={i === 0}
+                    aria-label={msg.editor.moveUp}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => move(i, 1)}
+                    disabled={i === value.locations.length - 1}
+                    aria-label={msg.editor.moveDown}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn btn-danger"
+                    onClick={() => remove(i)}
+                    aria-label={msg.common.delete}
+                  >
+                    ×
+                  </button>
+                </div>
+                {hint && <p className="loc-hint muted">{hint}</p>}
+                <div className="loc-tools">
+                  <button
+                    type="button"
+                    className="btn-text"
+                    onClick={() => toggleNames(i)}
+                    aria-expanded={choices?.index === i}
+                  >
+                    {msg.locations.otherName}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-text"
+                    onClick={() => setReplacing(replacing === i ? null : i)}
+                    disabled={!online}
+                    aria-expanded={replacing === i}
+                  >
+                    {msg.locations.searchAgain}
+                  </button>
+                  {names.moved.has(key) && (
+                    <button
+                      type="button"
+                      className="btn-text"
+                      onClick={() => names.rename(loc)}
+                      disabled={!online || names.naming.has(key)}
+                    >
+                      {msg.locations.nameForSpot}
+                    </button>
                   )}
                 </div>
-              )}
-            </li>
-          ))}
+                {choices?.index === i && (
+                  <div
+                    className="name-chips"
+                    role="group"
+                    aria-label={msg.locations.namesTitle(i + 1)}
+                  >
+                    {choices.status === 'loading' && (
+                      <span className="muted">{msg.locations.namesLoading}</span>
+                    )}
+                    {choices.status === 'ready' && nameChips(i, choices.place).length === 0 && (
+                      <span className="muted">{msg.locations.namesNone}</span>
+                    )}
+                    {choices.status === 'ready' &&
+                      nameChips(i, choices.place).map((c) => (
+                        <button
+                          key={c.key}
+                          type="button"
+                          className="name-chip"
+                          onClick={() => {
+                            names.claim(loc);
+                            setLocation(i, { name: c.name.slice(0, 120) });
+                            setChoices(null);
+                          }}
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                  </div>
+                )}
+                {replacing === i && (
+                  <PlaceSearch
+                    autocomplete={autocomplete}
+                    online={online}
+                    bias={() => ({ lat: loc.lat, lng: loc.lng })}
+                    onPick={(r) => replaceWith(i, r)}
+                    onCancel={() => setReplacing(null)}
+                    autoFocus
+                  />
+                )}
+                {i < value.segments.length && (
+                  <div className="loc-segment">
+                    <span className="field-label">{msg.locations.howContinued}</span>
+                    <ModeChips
+                      value={value.segments[i]!.mode}
+                      label={msg.locations.mode(i + 1, i + 2)}
+                      onChange={(mode) => setMode(i, mode)}
+                    />
+                    {value.segments[i]!.distanceKm !== undefined && (
+                      <span className="muted">
+                        {formatNumber(value.segments[i]!.distanceKm!)} km
+                      </span>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
 
