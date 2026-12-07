@@ -4,6 +4,46 @@ All notable changes to TravelSteps. Versions follow `major.minor.patch`: a relea
 major number, a completed phase the minor number and a bug fix the patch number. Screenshots are
 in [`docs/changelog`](docs/changelog).
 
+## 3.0.0 – TravelSteps 3 (V3-X)
+
+Version 3 brings together everything since 2.0.0: the **Reisdagboek** design with larger text and
+a colour per travel (2.2), the new navigation and the "Wat wil je zien?" sheet (2.2), the
+photo-first timeline (2.3), the step page with previous/next (2.4), the travel as a journey with
+rest days (2.5), grouped notifications and the "forgot day N?" reminder (2.6), the three-part step
+editor with suggestions from photos (2.7), photos per step with a slideshow (2.8) and place
+search (2.9). This release adds the final check and fixes.
+
+- **Keyboard and screen reader:** every dialog (confirmations, photo picker, photo viewer, admin
+  dialogs) now keeps Tab inside, closes with Esc and gives focus back to the button that opened
+  it; before, focus could fall to the top of the page after a confirmation and Tab walked through
+  the page behind a photo. A destructive confirmation starts on **Annuleren**, and the admin's
+  delete dialog now closes with Esc. The profile menu opens with the arrow keys, moves focus into
+  the menu and Esc returns to its button. A **Naar de inhoud** link (first Tab stop) skips the
+  navigation, and a screen reader hears the page title when the page changes.
+- **Focus and forms:** one green focus ring on every control (menu items had almost no visible
+  focus before); the hint under a field is read as a description and no longer as part of the
+  field's name; photo buttons are named by place and date instead of the file name; the photo
+  picker's tabs are plain toggle buttons.
+- **Contrast, size and motion:** the liked heart now has the 3:1 contrast a graphic needs; the
+  carousel arrows and the editor toolbar buttons reach 44 px or more; the button that appears at
+  the bottom of the screen, the map loading animation and the carousel scroll respect "reduce
+  motion"; two layout switches that used pixels now use text-size-aware units like the rest. A
+  test checks the contrast of the text colours, the travel colours on every background and the
+  heart.
+- **Security:** the new endpoints were checked against the code and its tests (rest days, reminder
+  settings, previous/next step, step photos in notifications, step counts, the reminder
+  scheduler, the time zone check); `@fastify/static` was updated within its version range, which
+  removes two advisories in `glob` and `minimatch` (0 production vulnerabilities). Fonts come
+  from the app itself and the content security policy has not changed since 2.0.0.
+- **Development:** ESLint now also checks accessibility (`eslint-plugin-jsx-a11y`); unused
+  `Button` and `Card` components were removed. The audit is in `Analysis/UI-UX-Review.md`.
+- **Upgrade:** automatic, nothing to configure. The database changes of version 3 only add
+  (travel colour, rest days, reminder settings and time zone); existing travels get the colour
+  they had on the map.
+- Not checked yet: 100–200 % text size on phone, tablet and desktop, VoiceOver and TalkBack, an
+  upgrade from a real 2.0.0 database and installed app, and the update on Home Assistant (the
+  open items are listed in `Analysis/V3/V3-X-Release.md`).
+
 ## 2.9.0 – Place search, made safe to use (V3-9)
 
 Searching a place already came with 2.7.0; this version closes the gaps found when the plan for it

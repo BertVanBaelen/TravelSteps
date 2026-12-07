@@ -9,12 +9,10 @@ interface Props {
   likeCount: number;
   likedByMe: boolean;
   onChange?: (state: { likeCount: number; likedByMe: boolean }) => void;
-  /** Big button with a word: "Leuk · 3" (V3) instead of heart + number. */
-  labelled?: boolean;
 }
 
-/** Optimistic like toggle. */
-export function LikeButton({ postId, likeCount, likedByMe, onChange, labelled = false }: Props) {
+/** Optimistic like toggle: a big button with a word, "Leuk · 3". */
+export function LikeButton({ postId, likeCount, likedByMe, onChange }: Props) {
   const msg = useT();
   const [state, setState] = useState({ likeCount, likedByMe });
   const [busy, setBusy] = useState(false);
@@ -45,33 +43,17 @@ export function LikeButton({ postId, likeCount, likedByMe, onChange, labelled = 
     }
   }
 
-  if (labelled) {
-    // The visible word is the accessible name; aria-pressed tells whether you like it.
-    return (
-      <button
-        ref={button}
-        type="button"
-        className={`pill-btn like-btn${state.likedByMe ? ' liked' : ''}`}
-        onClick={() => void toggle()}
-        aria-pressed={state.likedByMe}
-      >
-        <HeartIcon filled={state.likedByMe} />
-        <span>{msg.likes.button(state.likeCount)}</span>
-      </button>
-    );
-  }
-
+  // The visible word is the accessible name; aria-pressed tells whether you like it.
   return (
     <button
       ref={button}
       type="button"
-      className={`action-btn${state.likedByMe ? ' liked' : ''}`}
+      className={`pill-btn like-btn${state.likedByMe ? ' liked' : ''}`}
       onClick={() => void toggle()}
       aria-pressed={state.likedByMe}
-      aria-label={state.likedByMe ? msg.likes.unlike : msg.likes.like}
     >
       <HeartIcon filled={state.likedByMe} />
-      <span>{state.likeCount}</span>
+      <span>{msg.likes.button(state.likeCount)}</span>
     </button>
   );
 }

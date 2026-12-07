@@ -129,6 +129,8 @@ export function PlaceSearch({ autocomplete, online, bias, onPick, onCancel, auto
           aria-activedescendant={active >= 0 ? `${id}-opt-${active}` : undefined}
           aria-describedby={`${id}-hint`}
           value={text}
+          // Only set by callers that opened the search because the user asked for it.
+          // eslint-disable-next-line jsx-a11y/no-autofocus
           autoFocus={autoFocus}
           onChange={(e) => {
             setText(e.target.value);

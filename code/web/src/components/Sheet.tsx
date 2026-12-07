@@ -1,16 +1,23 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
-/** Closes a popup on Escape or a pointer press outside `ref`. */
-export function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, close: () => void) {
+/**
+ * Closes a popup on Escape or a pointer press outside `ref`. `close` is told which it was, so
+ * Escape can give focus back to the button that opened the popup.
+ */
+export function useDismiss(
+  open: boolean,
+  ref: RefObject<HTMLElement | null>,
+  close: (viaKeyboard: boolean) => void,
+) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) closeRef.current();
+      if (!ref.current?.contains(e.target as Node)) closeRef.current(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current();
+      if (e.key === 'Escape') closeRef.current(true);
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);

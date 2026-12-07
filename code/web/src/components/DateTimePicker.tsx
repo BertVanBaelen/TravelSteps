@@ -163,6 +163,8 @@ export function DatePicker({ value, onChange, id, title, min, emptyLabel }: Date
               <ChevronRight />
             </button>
           </div>
+          {/* Arrow keys are handled here for the focusable day buttons inside (event delegation). */}
+          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
           <div className="cal-grid" ref={grid} onKeyDown={onGridKey}>
             {weekdays().map((w) => (
               <span key={w} className="cal-weekday" aria-hidden>

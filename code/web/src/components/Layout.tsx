@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { isTraveller } from '@travelsteps/shared';
 import { useUser } from '../auth/AuthContext';
@@ -57,6 +57,7 @@ function Shell() {
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const [toast, setToast] = useState<string | null>(null);
+  const main = useRef<HTMLElement>(null);
   const onContextPage = CONTEXT_PAGES.has(pathname);
   const canWrite = isTraveller(user.role);
 
@@ -115,6 +116,17 @@ function Shell() {
   return (
     <PageTitleProvider>
       <div className="app-shell">
+        <a
+          href="#main"
+          className="skip-link"
+          onClick={(e) => {
+            // Not a plain anchor: that would add a history entry, and the back button counts those.
+            e.preventDefault();
+            main.current?.focus();
+          }}
+        >
+          {msg.nav.skip}
+        </a>
         <nav className="app-nav" aria-label={msg.nav.main}>
           <Link to="/" className="nav-brand" aria-label={msg.appName}>
             <img src="/favicon.svg" alt="" width={44} height={44} />
@@ -189,7 +201,7 @@ function Shell() {
           </div>
           <PhoneBanner />
           {!online && <div className="offline-bar">{msg.sync.offline}</div>}
-          <main className="app-main">
+          <main className="app-main" id="main" tabIndex={-1} ref={main}>
             <Suspense fallback={<SkeletonCards count={2} />}>
               <Outlet />
             </Suspense>

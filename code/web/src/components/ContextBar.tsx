@@ -163,6 +163,8 @@ function WhatToSee({
   }
 
   return (
+    // The click is only a pointer shortcut for what Escape (the cancel event) already does.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
     <dialog
       ref={ref}
       className="context-sheet"

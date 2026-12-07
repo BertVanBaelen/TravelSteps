@@ -17,7 +17,7 @@ v1 and V2: every phase delivers a working, deployable increment, and
 | V3-7 | [New step from photos](V3-7-New-Step.md) | New step from photos | Three-part step editor with suggestions from photos; take a photo (to Immich, also offline), place search, address names | 2.7.0 ✅ |
 | V3-8 | [Photos](V3-8-Photos.md) | Desktop · photos | Photos per step, slideshow | 2.8.0 ✅ |
 | V3-9 | [Place search](V3-9-Place-Search.md) | – | Search shipped with V3-7; gaps closed: Nominatim queue and `User-Agent`, ORS credit, privacy line | 2.9.0 ✅ |
-| V3-X | [Release v3.0.0](V3-X-Release.md) | all | Audit, upgrade test, docs, **v3.0.0** – always last | 3.0.0 |
+| V3-X | [Release v3.0.0](V3-X-Release.md) | all | Audit, upgrade test, docs, **v3.0.0** – always last | 3.0.0 🟡 candidate (checks open) |
 
 ```mermaid
 graph LR

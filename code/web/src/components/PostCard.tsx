@@ -112,7 +112,6 @@ export function PostCard({
             likeCount={post.likeCount}
             likedByMe={post.likedByMe}
             onChange={onLike}
-            labelled
           />
           <Link to={`${link}#reageren`} className="pill-btn">
             <CommentIcon />

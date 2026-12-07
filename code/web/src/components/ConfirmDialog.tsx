@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useT } from '../i18n';
 import { AlertIcon, CheckIcon, CloseIcon, InfoIcon, TrashIcon } from './icons';
+import { Modal } from './Modal';
 
 export interface ConfirmOptions {
   message: string;
@@ -38,7 +39,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const msg = useT();
   const [pending, setPending] = useState<Pending | null>(null);
   const [closing, setClosing] = useState(false);
-  const confirmButton = useRef<HTMLButtonElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
 
   const confirm = useCallback<Confirm>(
@@ -70,33 +70,21 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
-  useEffect(() => {
-    if (!pending || closing) return;
-    confirmButton.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pending, closing, close]);
-
   const title = pending?.title ?? (pending?.danger ? msg.confirm.dangerTitle : msg.confirm.title);
 
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
       {pending && (
-        <div
+        <Modal
           className={`dialog-backdrop confirm-backdrop${closing ? ' closing' : ''}`}
-          onClick={() => close(false)}
+          role="alertdialog"
+          aria-labelledby="confirm-title"
+          aria-describedby="confirm-message"
+          onClose={() => close(false)}
         >
           <div
             className={`dialog dialog-small card confirm-dialog${pending.danger ? ' danger' : ''}${closing ? ' closing' : ''}`}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="confirm-title"
-            aria-describedby="confirm-message"
-            onClick={(e) => e.stopPropagation()}
           >
             <span className="confirm-icon" aria-hidden>
               {pending.danger ? <AlertIcon /> : <InfoIcon />}
@@ -108,10 +96,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 <CloseIcon />
                 {msg.common.cancel}
               </button>
+              {/* A destructive action starts on Cancel (the first button); the rest on Confirm. */}
               <button
-                ref={confirmButton}
                 type="button"
                 className={`btn ${pending.danger ? 'btn-danger' : 'btn-primary'}`}
+                data-autofocus={pending.danger ? undefined : ''}
                 onClick={() => close(true)}
               >
                 {pending.icon ?? (pending.danger ? <TrashIcon /> : <CheckIcon />)}
@@ -119,7 +108,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </ConfirmContext.Provider>
   );

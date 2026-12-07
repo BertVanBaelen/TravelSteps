@@ -12,6 +12,7 @@ export const en: Messages = {
     notifications: 'Notifications',
     profile: 'Profile',
     main: 'Main menu',
+    skip: 'Skip to content',
     profileSettings: 'Profile and settings',
     notificationsUnread: (n: number) => (n > 0 ? `Notifications, ${n} new` : 'Notifications'),
   },
@@ -374,7 +375,6 @@ export const en: Messages = {
   },
   likes: {
     like: 'Like',
-    unlike: 'Unlike',
     you: 'you',
     /** Button text: "Like · 3". */
     button: (n: number) => (n > 0 ? `Like · ${n}` : 'Like'),

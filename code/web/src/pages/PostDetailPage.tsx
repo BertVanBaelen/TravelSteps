@@ -149,7 +149,6 @@ export function PostDetailPage() {
                   setLikeCount(s.likeCount);
                   loadLikers();
                 }}
-                labelled
               />
               <a href="#reageren" className="pill-btn">
                 <CommentIcon />
