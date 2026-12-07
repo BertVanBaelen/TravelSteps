@@ -9,6 +9,7 @@ import { usePageTitle } from '../components/PageTitle';
 import { messages, useT } from '../i18n';
 
 import { Listbox, type ListboxOption } from '../components/Listbox';
+import { Modal } from '../components/Modal';
 import { CopyButton } from '../components/CopyButton';
 import {
   BanIcon,
@@ -68,14 +69,6 @@ function ImmichKeyDialog({
     window.setTimeout(onClose, CLOSE_MS);
   }, [onClose]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
-
   async function save(apiKey: string | null) {
     setBusy(true);
     setError(null);
@@ -89,13 +82,13 @@ function ImmichKeyDialog({
   }
 
   return (
-    <div className={`dialog-backdrop confirm-backdrop${closing ? ' closing' : ''}`} onClick={close}>
+    <Modal
+      className={`dialog-backdrop confirm-backdrop${closing ? ' closing' : ''}`}
+      aria-labelledby="key-title"
+      onClose={close}
+    >
       <form
         className={`dialog dialog-small card confirm-dialog key-dialog${closing ? ' closing' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="key-title"
-        onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
           if (key.trim()) void save(key.trim());
@@ -112,7 +105,6 @@ function ImmichKeyDialog({
           type="password"
           autoComplete="off"
           spellCheck={false}
-          autoFocus
           value={key}
           onChange={(e) => setKey(e.target.value)}
         />
@@ -139,7 +131,7 @@ function ImmichKeyDialog({
           </button>
         )}
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -185,15 +177,13 @@ function DeleteUserDialog({
   }
 
   return (
-    <div className="dialog-backdrop" onClick={onCancel}>
-      <form
-        className="dialog card stack"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-user-title"
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={submit}
-      >
+    // Not while the request runs: Cancel is disabled then too.
+    <Modal
+      className="dialog-backdrop"
+      aria-labelledby="delete-user-title"
+      onClose={() => !busy && onCancel()}
+    >
+      <form className="dialog card stack" onSubmit={submit}>
         <h2 id="delete-user-title">{msg.users.deleteTitle(user.displayName)}</h2>
         <p>{msg.users.deleteIntro(user.displayName, user.ownedTravels.length)}</p>
         <label className="check">
@@ -256,7 +246,7 @@ function DeleteUserDialog({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 

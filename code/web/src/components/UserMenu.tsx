@@ -32,16 +32,18 @@ export function UserMenu({ placement = 'banner' }: { placement?: 'banner' | 'nav
         )
       }
       label={msg.userMenu.open}
+      head={
+        <div className="menu-head">
+          <Avatar user={user} size="m" />
+          <span>
+            <strong>{user.displayName}</strong>
+            <span className="muted">{msg.profile.roles[user.role]}</span>
+          </span>
+        </div>
+      }
       triggerClassName={nav ? 'nav-user-button' : 'banner-avatar'}
       panelClassName={nav ? 'menu-panel-up' : undefined}
     >
-      <div className="menu-head">
-        <Avatar user={user} size="m" />
-        <span>
-          <strong>{user.displayName}</strong>
-          <span className="muted">{msg.profile.roles[user.role]}</span>
-        </span>
-      </div>
       <Link to="/profiel" role="menuitem">
         <ProfileIcon />
         {msg.userMenu.profile}

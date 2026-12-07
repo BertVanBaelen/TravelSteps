@@ -1,6 +1,6 @@
 {
   "name": "travelsteps",
-  "version": "2.9.0",
+  "version": "3.0.0",
   "private": true,
   "description": "TravelSteps - reisblog met tijdlijn, kaart en Immich-foto's",
   "type": "module",
@@ -25,6 +25,7 @@
     "@eslint/js": "^9.17.0",
     "concurrently": "^9.1.0",
     "eslint": "^9.17.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^5.1.0",
     "globals": "^15.14.0",
     "prettier": "^3.4.2",

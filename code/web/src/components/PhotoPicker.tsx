@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ImmichAlbum, ImmichAsset, ImmichAssetPage } from '@travelsteps/shared';
 import { api, errorMessage } from '../api';
 import { useT } from '../i18n';
-import { mediaUrl } from '../lib/format';
+import { dateFormat, mediaUrl } from '../lib/format';
 import { Alert } from './Field';
 import { CloseIcon } from './icons';
+import { Modal } from './Modal';
 
 type Tab = 'timeline' | 'albums' | 'search';
 const PAGE_SIZE = 60;
@@ -27,15 +28,12 @@ export function PhotoPicker({ initial, max = 100, onDone, onClose }: Props) {
   const [submittedQuery, setSubmittedQuery] = useState('');
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', onKey);
       document.body.style.overflow = overflow;
     };
-  }, [onClose]);
+  }, []);
 
   const toggle = (id: string) => {
     if (max === 1) {
@@ -57,7 +55,7 @@ export function PhotoPicker({ initial, max = 100, onDone, onClose }: Props) {
           : null;
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label={msg.picker.title}>
+    <Modal className="modal" aria-label={msg.picker.title} backdropClose={false} onClose={onClose}>
       <header className="modal-head">
         <button type="button" className="icon-btn" onClick={onClose} aria-label={msg.common.close}>
           <CloseIcon />
@@ -71,20 +69,19 @@ export function PhotoPicker({ initial, max = 100, onDone, onClose }: Props) {
           {msg.picker.done(selected.length)}
         </button>
       </header>
-      <nav className="tabs" role="tablist">
+      <div className="tabs">
         {(['timeline', 'albums', 'search'] as const).map((t) => (
           <button
             key={t}
             type="button"
-            role="tab"
-            aria-selected={tab === t}
+            aria-pressed={tab === t}
             className={tab === t ? 'active' : ''}
             onClick={() => setTab(t)}
           >
             {msg.picker[t]}
           </button>
         ))}
-      </nav>
+      </div>
       <div className="modal-body">
         {tab === 'albums' && !album && <AlbumList onPick={setAlbum} />}
         {tab === 'albums' && album && (
@@ -117,7 +114,7 @@ export function PhotoPicker({ initial, max = 100, onDone, onClose }: Props) {
         )}
         {source && <AssetGrid key={source} source={source} selected={selected} onToggle={toggle} />}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -211,16 +208,25 @@ function AssetGrid({
       <ul className="asset-grid">
         {assets.map((a) => {
           const pos = selected.indexOf(a.id);
+          // The name is where and when it was taken; a file name like IMG_4021.jpg says nothing.
+          const name =
+            [
+              a.place,
+              a.takenAt ? dateFormat({ dateStyle: 'medium' }).format(new Date(a.takenAt)) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || msg.picker.assets(1);
           return (
             <li key={a.id}>
               <button
                 type="button"
                 className={pos >= 0 ? 'selected' : ''}
                 aria-pressed={pos >= 0}
+                aria-label={name}
                 onClick={() => onToggle(a.id)}
                 title={[a.fileName, a.place].filter(Boolean).join(' · ')}
               >
-                <img src={mediaUrl(a.id, 'thumbnail')} alt={a.fileName ?? ''} loading="lazy" />
+                <img src={mediaUrl(a.id, 'thumbnail')} alt="" loading="lazy" />
                 {pos >= 0 && <span className="select-badge">{pos + 1}</span>}
               </button>
             </li>

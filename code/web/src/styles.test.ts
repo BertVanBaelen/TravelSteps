@@ -50,6 +50,11 @@ describe('design tokens', () => {
     ['brand-dark', 'brand-tint'],
     ['accent-ink', 'accent-tint'],
     ['accent-ink', 'card'],
+    ['accent-ink', 'like-tint'],
+    ['ink-2', 'bg'],
+    ['ink-2', 'card'],
+    ['fjord', 'bg'],
+    ['fjord', 'card'],
     ['danger', 'card'],
     ['danger', 'danger-tint'],
     ['info-ink', 'info-bg'],
@@ -69,11 +74,19 @@ describe('design tokens', () => {
     expect(contrast(get('control-border'), '#ffffff')).toBeGreaterThanOrEqual(3);
   });
 
+  // The like heart is a graphic (3:1): --like itself on the card, --accent-ink once liked.
+  it('the like heart has 3:1 against the card', () => {
+    expect(contrast(get('like'), get('card'))).toBeGreaterThanOrEqual(3);
+  });
+
+  // A travel colour is only ever a ring, swatch, border or map line, never text or a text
+  // background, so the bar is 3:1 (graphics) on every surface it sits on.
   it.each(Object.entries(TRAVEL_COLORS))(
-    'travel colour %s has 3:1 against paper and white',
+    'travel colour %s has 3:1 against paper, card, sand and white',
     (_, hex) => {
-      expect(contrast(hex, get('bg'))).toBeGreaterThanOrEqual(3);
-      expect(contrast(hex, '#ffffff')).toBeGreaterThanOrEqual(3);
+      for (const surface of [get('bg'), get('card'), get('surface-2'), '#ffffff']) {
+        expect(contrast(hex, surface)).toBeGreaterThanOrEqual(3);
+      }
     },
   );
 

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useT } from '../i18n';
 import { mediaUrl } from '../lib/format';
+import { prefersReducedMotion } from '../lib/map';
 import { useOnline } from '../offline/db';
 import { ChevronLeft, ChevronRight, CloseIcon, DownloadIcon } from './icons';
+import { Modal } from './Modal';
 
 export interface CarouselHandle {
   goTo: (index: number) => void;
@@ -47,7 +49,12 @@ export function Carousel({
 
   const scrollTo = (i: number) => {
     const el = trackRef.current;
-    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+    if (el) {
+      el.scrollTo({
+        left: i * el.clientWidth,
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    }
   };
 
   useEffect(() => {
@@ -203,7 +210,6 @@ export function Lightbox({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
       if (e.key === 'ArrowLeft') setI((v) => Math.max(0, v - 1));
       if (e.key === 'ArrowRight') setI((v) => Math.min(photos.length - 1, v + 1));
     };
@@ -214,17 +220,17 @@ export function Lightbox({
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = overflow;
     };
-  }, [onClose, photos.length]);
+  }, [photos.length]);
 
   const touchX = useRef<number | null>(null);
   const id = photos[i]!;
 
   return (
-    <div
+    <Modal
       className="lightbox"
-      role="dialog"
-      aria-modal="true"
       aria-label={msg.post.photoOf(i + 1, photos.length)}
+      backdropClose={false}
+      onClose={onClose}
       onTouchStart={(e) => (touchX.current = e.touches[0]!.clientX)}
       onTouchEnd={(e) => {
         if (touchX.current === null) return;
@@ -248,7 +254,13 @@ export function Lightbox({
             </a>
           )}
         </span>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label={msg.common.close}>
+        <button
+          type="button"
+          className="icon-btn"
+          data-autofocus
+          onClick={onClose}
+          aria-label={msg.common.close}
+        >
           <CloseIcon />
         </button>
       </div>
@@ -272,6 +284,6 @@ export function Lightbox({
           <ChevronRight />
         </button>
       )}
-    </div>
+    </Modal>
   );
 }

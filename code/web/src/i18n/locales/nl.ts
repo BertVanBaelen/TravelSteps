@@ -10,6 +10,7 @@ export const nl = {
     notifications: 'Meldingen',
     profile: 'Profiel',
     main: 'Hoofdmenu',
+    skip: 'Naar de inhoud',
     profileSettings: 'Profiel en instellingen',
     notificationsUnread: (n: number) => (n > 0 ? `Meldingen, ${n} nieuw` : 'Meldingen'),
   },
@@ -374,7 +375,6 @@ export const nl = {
   },
   likes: {
     like: 'Vind ik leuk',
-    unlike: 'Vind ik niet meer leuk',
     you: 'jou',
     /** Button text: "Leuk · 3". */
     button: (n: number) => (n > 0 ? `Leuk · ${n}` : 'Leuk'),

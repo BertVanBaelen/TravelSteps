@@ -208,6 +208,7 @@ Locations are ordered. Per segment (between two consecutive points) a **transpor
 ### Look and feel
 - "Reisdagboek" design: warm paper, forest green, a sunset accent; Bricolage Grotesque for headings, Atkinson Hyperlegible Next for text (both bundled, no external font requests).
 - Text follows the device text size; nothing smaller than 15 px, body 17 px; everything tappable at least 48 px high with a word next to the icon; text contrast at least 4.5:1.
+- **Keyboard and screen reader (3.0.0):** every dialog (confirmations, photo picker, photo viewer, admin dialogs) keeps Tab inside, closes with Esc and gives focus back to the button that opened it; a destructive confirmation starts on **Annuleren**. The profile menu opens with the arrow keys and Esc returns to its button. A **Naar de inhoud** link (first Tab stop) skips the navigation, and a screen reader hears the page title when the page changes. The focus ring is the same green everywhere; the liked heart has 3:1 contrast.
 - Every travel has a **colour**, chosen in the travel editor from a named palette (a new travel gets one the owner does not use yet). It is always shown together with the travel's name: map line, cover ring, legend.
 - Every person is shown with an avatar (profile picture, or initials in a fixed colour per user).
 - Loading pages show grey placeholders in the shape of the content; empty pages show an icon, a short explanation and, where useful, an action.

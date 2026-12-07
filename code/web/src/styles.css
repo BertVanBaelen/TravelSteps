@@ -121,7 +121,7 @@ h1 {
 }
 
 h2 {
-  font-size: 1.25rem;
+  font-size: var(--text-l);
   font-weight: 700;
   margin: 0 0 0.75rem;
 }
@@ -131,6 +131,13 @@ input,
 select,
 textarea {
   font-family: inherit;
+}
+
+/* One focus ring for everything without a ring of its own. Rules below override it, e.g.
+   `outline: none` where the focus is shown another way (listbox options, the editor). */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 a {
@@ -162,6 +169,29 @@ a {
   z-index: 10;
 }
 
+/* Skip link: off screen until a keyboard user tabs to it; the target <main> takes focus quietly */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 200;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--brand-dark);
+  font-weight: 700;
+  box-shadow: var(--shadow-m);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.app-main:focus {
+  outline: none;
+}
+
 /* Spacing and icon sizes in px like the mockup, so a large text size only makes the text bigger */
 .app-header {
   background: var(--bg);
@@ -178,7 +208,7 @@ a {
   min-width: 0;
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: var(--text-l);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -186,7 +216,7 @@ a {
 }
 
 .brand.banner-title {
-  font-size: 1.375rem;
+  font-size: var(--text-step-title);
   font-weight: 800;
 }
 
@@ -417,6 +447,9 @@ a {
 .menu-panel a:focus-visible,
 .menu-panel button:focus-visible {
   background: var(--bg);
+  /* The tint alone is 1.06:1 against the panel; `all: unset` above removed the default ring. */
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
 }
 
 .menu-panel .menu-sep {
@@ -459,7 +492,7 @@ a {
   font-family: var(--font-display);
   font-weight: 800;
   color: var(--brand);
-  font-size: 1.375rem;
+  font-size: var(--text-step-title);
 }
 
 /* Cards and pages */
@@ -734,7 +767,7 @@ a {
 .avatar-m {
   width: 44px;
   height: 44px;
-  font-size: 1.05rem;
+  font-size: var(--text-body);
 }
 
 .avatar-l {
@@ -1270,25 +1303,6 @@ a {
   text-decoration: none;
 }
 
-/* Heart + number (compact like button) */
-.action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  background: none;
-  border: 0;
-  padding: 0.2rem 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-  text-decoration: none;
-}
-
-.action-btn.liked {
-  color: var(--like);
-}
-
 .feed {
   display: flex;
   flex-direction: column;
@@ -1554,6 +1568,11 @@ a {
   border-color: var(--like-line);
 }
 
+/* --like is 2.84:1 on the tint, under the 3:1 a graphic needs; --accent-ink is 5.62:1 */
+.like-btn.liked svg {
+  color: var(--accent-ink);
+}
+
 /* Route line between two cards: how the travellers got to the newer step */
 .route-leg {
   position: relative;
@@ -1663,7 +1682,7 @@ a {
   width: var(--tap);
   height: var(--tap);
   line-height: var(--tap);
-  font-size: 1.375rem;
+  font-size: var(--text-step-title);
 }
 
 /* Tablet: cards in two columns (one column again from about 130 % text), no route lines */
@@ -1691,7 +1710,7 @@ a {
   }
 
   .feed .step-title {
-    font-size: 1.25rem;
+    font-size: var(--text-l);
   }
 
   .feed .stat-chip {
@@ -2222,7 +2241,7 @@ a {
 
 .stat dd {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: var(--text-l);
   font-weight: 700;
 }
 
@@ -2305,8 +2324,8 @@ a {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 36px;
-  height: 36px;
+  width: var(--tap);
+  height: var(--tap);
   border-radius: 50%;
   border: 0;
   background: rgb(255 255 255 / 85%);
@@ -2339,13 +2358,36 @@ a {
   border-radius: var(--radius-full);
 }
 
-.lightbox {
+/* Full-viewport native <dialog>s (Modal.tsx): reset the browser's modal box. They cover the page,
+   so a click on the element itself is a click outside the content. `display` only when open. */
+dialog.dialog-backdrop,
+dialog.modal,
+dialog.lightbox {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+}
+
+dialog.lightbox {
+  overflow: hidden;
   background: #000;
+}
+
+dialog.lightbox[open] {
   display: grid;
   place-items: center;
+}
+
+dialog.lightbox :focus-visible {
+  outline-color: #fff;
 }
 
 .lightbox img {
@@ -2392,7 +2434,7 @@ a {
 
 .comments-head h2 {
   margin: 0;
-  font-size: 1.375rem;
+  font-size: var(--text-step-title);
 }
 
 .comments-icon {
@@ -2609,7 +2651,7 @@ a {
   border: 0;
   color: #fff;
   padding: 0.15rem 0.3rem;
-  font-size: 1.1rem;
+  font-size: var(--text-story);
   line-height: 1;
   cursor: pointer;
   display: grid;
@@ -2626,11 +2668,11 @@ a {
 }
 
 /* Modal / photo picker */
-.modal {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
+dialog.modal {
   background: var(--bg);
+}
+
+dialog.modal[open] {
   display: flex;
   flex-direction: column;
 }
@@ -2856,9 +2898,9 @@ a {
 
 .rte-btn {
   font: inherit;
-  font-size: 0.95rem;
-  min-width: 40px;
-  min-height: 40px;
+  font-size: var(--text-meta);
+  min-width: 44px;
+  min-height: 44px;
   padding: 0 0.5rem;
   display: inline-flex;
   align-items: center;
@@ -3033,7 +3075,11 @@ a {
 .travel-thumb-small svg {
   width: 15px;
   height: 15px;
-  color: #fff !important;
+}
+
+/* More specific than `.picker-trigger svg`, which would otherwise colour it brand-green */
+.picker-trigger .travel-thumb-small svg {
+  color: #fff;
 }
 
 .picker-trigger {
@@ -3253,7 +3299,7 @@ a {
   width: 8.5rem;
 }
 
-@media (min-width: 601px) {
+@media (min-width: 37.5em) {
   .time-picker .sheet {
     left: auto;
     right: 0;
@@ -3439,7 +3485,7 @@ a {
   display: none;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.499em) {
   .sheet-backdrop {
     display: block;
     position: fixed;
@@ -3542,7 +3588,7 @@ a {
 .skeleton {
   display: block;
   border-radius: var(--radius-s);
-  background: linear-gradient(90deg, #efe8dc 25%, #f7f2ea 50%, #efe8dc 75%);
+  background: linear-gradient(90deg, var(--line-soft) 25%, #f7f2ea 50%, var(--line-soft) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.2s linear infinite;
 }
@@ -3577,7 +3623,9 @@ a {
   .confirm-backdrop,
   .confirm-dialog,
   .confirm-icon,
+  .fab,
   .fab-menu-item,
+  .map-loading,
   .settings-page {
     animation: none;
   }
@@ -3800,7 +3848,7 @@ a {
 
 .notification-title {
   font-family: var(--font-display);
-  font-size: 1.125rem;
+  font-size: var(--text-story);
 }
 
 .notification-text {
@@ -3870,15 +3918,15 @@ a {
 }
 
 /* Small centred dialog */
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
+dialog.dialog-backdrop {
   background: rgb(0 0 0 / 45%);
+  padding: 1rem;
+}
+
+dialog.dialog-backdrop[open] {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
 }
 
 .dialog {
@@ -3922,7 +3970,7 @@ a {
 
 .confirm-dialog h2 {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: var(--text-l);
 }
 
 .confirm-icon {
@@ -4370,7 +4418,7 @@ a {
 .nav-brand-name {
   display: none;
   font-family: var(--font-display);
-  font-size: 1.375rem;
+  font-size: var(--text-step-title);
   font-weight: 800;
 }
 
@@ -4679,7 +4727,7 @@ a {
 
 .context-name {
   font-family: var(--font-display);
-  font-size: 1.125rem;
+  font-size: var(--text-story);
   font-weight: 700;
   line-height: 1.2;
   overflow-wrap: break-word;
@@ -4791,7 +4839,7 @@ a {
 
 .context-sheet-foot .btn {
   min-height: 3.5rem;
-  font-size: 1.125rem;
+  font-size: var(--text-story);
 }
 
 .choice-group {
@@ -4933,7 +4981,7 @@ a {
 
 .section-title {
   margin: 0 0 0.75rem;
-  font-size: 1.25rem;
+  font-size: var(--text-l);
 }
 
 /* "‹ Lofoten & Senja": back link with the name of where you go back to; it wraps, never cut */
@@ -5165,7 +5213,7 @@ a {
 
 .figure-text .figure-value {
   font-family: var(--font-display);
-  font-size: 1.375rem;
+  font-size: var(--text-step-title);
   line-height: 1.2;
 }
 

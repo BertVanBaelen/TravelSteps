@@ -116,6 +116,10 @@ export function LayoutBanner({ start, end }: { start?: ReactNode; end?: ReactNod
       )}
       <div className="banner-actions" ref={setActionsSlot} />
       {end}
+      {/* Tells screen readers about a page change: the router swaps pages without a page load. */}
+      <div className="sr-only" role="status">
+        {header.title}
+      </div>
     </header>
   );
 }

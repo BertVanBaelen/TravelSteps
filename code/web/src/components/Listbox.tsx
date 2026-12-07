@@ -149,6 +149,8 @@ export function Listbox({
           onKeyDown={onListKey}
         >
           {options.map((o, i) => (
+            // Keyboard use goes through the <ul> (aria-activedescendant), not through each option.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events
             <li
               key={o.id || 'all'}
               id={optionId(i)}
