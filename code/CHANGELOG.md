@@ -4,6 +4,93 @@ All notable changes to TravelSteps. Versions follow `major.minor.patch`: a relea
 major number, a completed phase the minor number and a bug fix the patch number. Screenshots are
 in [`docs/changelog`](docs/changelog).
 
+## 2.8.0 – Photos per step and a slideshow (V3-8)
+
+- **Photos per step:** the Photos tab now opens on **Per stap**: one group per step with its day
+  ("Day 5 · Thu 3 December"), the step title (a link to the step) and the number of photos; with
+  "All travels" chosen the travel's name is added. **Per date** is still there (one group per
+  day) and shows exactly the same photos. The choice is kept in the address (`?per=datum`); the
+  old "By travel" view is gone, the context bar already picks the travel.
+- **Larger thumbnails:** square, with rounded corners, 2 columns on a phone, 3 on a tablet and 4–5
+  on a desktop. The columns follow the text size: with larger text a row simply holds fewer.
+- **Slideshow:** the **Slideshow** button plays the photos you see full screen, **oldest step
+  first** (the photos of a step in their own order). The day and the step title are shown under
+  the photo, never on it, with "3 / 13". It goes on by itself every 5 seconds and stops after the
+  last photo. **Previous**, **Pause/Play**, **Next** and **Close** are big labelled buttons;
+  arrow keys, space and Esc work too, and so does a swipe on a touch screen. Focus stays inside
+  the slideshow and returns to the button when it closes, and a screen reader reads the photo
+  and step when it is paused. With "reduce motion" on the fade between photos is off.
+- **Offline:** a photo that cannot be loaded is skipped; only photos that are available (cached) show.
+- **Upgrade:** automatic, nothing to migrate; no server change.
+- Not checked on real devices yet: swiping, a screen reader (VoiceOver / TalkBack), 130–200 % text
+  size, and a long trip with many photos (the page still loads all thumbnails lazily).
+
+## 2.7.0 – A new step from your photos (V3-7)
+
+- **A guided editor in three parts:** a new step is written as **Photos → Where and when → Story**
+  with a progress bar on top and a bar at the bottom (**Save as draft** · **Next** / **Publish**).
+  Finished parts fold up to one line ("3 photos", "Lofoten & Senja · 3 December at 10:23 · 2
+  places"); tap **Change** to open one again. An existing step opens with all three parts folded
+  and ticked: open the one you want to change. Photos can be skipped; the draft remembers which
+  part you were in.
+- **The editor fills in what the photos know:** choose photos and the travel, the day and time and
+  the places are suggested from them (photos taken within 500 m of each other become one place,
+  named after the place Immich found). A blue note says what was filled in and each place says
+  which photo it came from ("from photo IMG_4102.jpg"). Nothing you changed yourself is ever
+  overwritten, and an existing step is never changed by its photos.
+- **Take a photo in the app:** on a phone **Take photo** opens the camera (on a computer it is
+  **Upload photo** and opens the file chooser). The photo goes to **your own Immich** and stays
+  there, also when you delete the step; it is not put in an album and the app writes no position
+  into Immich. The photo is shown from the phone at once with a small state ("Uploading…",
+  "Waiting for connection", "In Immich", "Not added" with **Try again**). Without a connection it
+  is kept on the phone and sent as soon as there is one, and a step with such a photo can be
+  saved offline and publishes when it is sent. The phone's position (if you allow it) is only used
+  to suggest a place; the file itself keeps its own position and time.
+- **Search a place or an address:** the field **Search a place or address** finds restaurants,
+  hotels, streets and towns. With an OpenRouteService key (`ors_api_key`) it searches while you
+  type (from 3 letters, results near the last place first); without a key it searches when you tap
+  **Search** or press Enter on the public Nominatim service, which does not allow search-as-you-
+  type. The results say what they are (Place, Address, Town) and work with the keyboard and screen
+  readers.
+- **A name that fits the place:** a new place gets the name of its town, and **Choose another
+  name** offers the venue, the address and the town of that spot in one tap. **Search another
+  place** replaces a place by a search result; dragging a marker renames a place whose name was
+  found automatically (a name you typed or chose is kept, with a button to look up a new one).
+  **Transport modes:** the four common ones are always shown, **More** shows the rest.
+- **Upgrade:** automatic and without data loss; no new database version. **An Immich key made
+  before this version needs the extra permission `asset.upload`** to take or upload photos (a
+  clear message says so); picking photos keeps working without it.
+- **Privacy:** what you type in the place search and the coordinates around it are sent to
+  OpenRouteService (with a key) or Nominatim (without); photos only go to your own Immich.
+- Not checked on real devices yet: the camera and the photo's own EXIF on Android Chrome and an
+  iPhone, a real Immich (upload, duplicates, `asset.upload`), venue coverage and the daily quota of
+  OpenRouteService, the 25 MB limit behind Cloudflare, and the editor at 130–200 % text size.
+
+## 2.6.0 – Notifications and day reminder (V3-6)
+
+- **A calmer notification list:** the bell page groups messages under **Today** (with the number
+  of unread ones), **This week** and **Earlier**. Every row is one short line with the avatar and a
+  small icon that says what happened (heart, comment, footprint, envelope, calendar), the time, and
+  the step's photo on the right. Several likes on the same step on the same day become one row
+  ("Jonas and Marleen liked …"); opening it marks all of them as read. A message type this version
+  does not know shows a plain "New notification" instead of breaking the page.
+- **"Forgot day 7?" reminder:** travellers (and the admin) get a reminder at **21:00** when the
+  day of an ongoing travel has no step yet and is not a rest day. It comes as a push message and as
+  a row in the list with two buttons: **Write step** (opens a new step on that day) and **It was a
+  rest day**. On Android Chrome and desktop browsers the buttons are in the push message itself;
+  other browsers open the app. The reminder disappears when you write a step for that day or mark
+  it as a rest day, and one day never gets two reminders.
+- **Settings:** Profile › Notifications has a switch for the reminder and the time (default 21:00).
+  The app tells the server your time zone, so the reminder follows you when you travel. The server
+  time zone (`TZ`) is only the fallback for a user whose app has not reported one yet.
+- **Reminders only inside the window:** the server checks every 5 minutes and sends within 10
+  minutes after the chosen time; a reminder missed because the server was off is not sent
+  afterwards.
+- **Upgrade:** automatic and without data loss; existing notifications keep their id and link
+  (database version 11).
+- Not checked on real devices yet: Web Push on Android Chrome and an iOS home-screen app, and the
+  list at 130–200 % text size.
+
 ## 2.5.0 – A travel as a journey (V3-5)
 
 - **The travel page tells the trip day by day:** under the header (name, "4 – 16 July 2026 · 13

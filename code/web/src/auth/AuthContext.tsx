@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { PublicUser } from '@travelsteps/shared';
+import { isTraveller, type PublicUser } from '@travelsteps/shared';
 import { ApiError, api, onUnauthorized } from '../api';
 import { disablePush } from '../lib/push';
 
@@ -82,6 +82,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [setUserState]);
 
   const setUser = useCallback((u: PublicUser) => setUserState(u), [setUserState]);
+
+  // The day reminder goes out in the traveller's own time zone: tell the server when it differs
+  // (also after travelling). A failure (offline) just tries again at the next start.
+  useEffect(() => {
+    if (!user || !isTraveller(user.role)) return;
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!timeZone || timeZone === user.timeZone) return;
+    api<{ user: PublicUser }>('/profile', { method: 'PATCH', body: { timeZone } })
+      .then((r) => setUserState(r.user))
+      .catch(() => undefined);
+  }, [user, setUserState]);
 
   return (
     <AuthContext.Provider value={{ user, loading, login, logout, setUser }}>

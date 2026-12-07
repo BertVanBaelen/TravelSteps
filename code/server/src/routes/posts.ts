@@ -218,6 +218,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
       me.id,
     );
     await postRouting.refreshArrivals([post.travelId]);
+    notifications.resolveReminders(post.travelId);
     req.log.info({ postId: post.id }, 'Post aangemaakt');
     notifications.notify(notifications.postRecipients(post.travelId, me.id), {
       type: 'post',
@@ -241,6 +242,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
     const data = await postRouting.prepare(req.body as PostInput, travelId, existing);
     const post = content.updatePost(req.params.id, data);
     await postRouting.refreshArrivals([oldTravelId, post.travelId]);
+    notifications.resolveReminders(post.travelId);
     return { post: toDetail(post, me) };
   });
 

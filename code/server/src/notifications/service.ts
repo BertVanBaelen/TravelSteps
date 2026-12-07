@@ -16,6 +16,7 @@ import type { ContentStore } from '../content/store.js';
 import type { UserRepository } from '../users/repository.js';
 import { excerpt, truncate } from '../content/excerpt.js';
 import { pushMessages } from './messages.js';
+import { dayNumberOf, localParts, zoneOrServer } from './time.js';
 
 const PAGE_SIZE = 50;
 /** Notifications older than this are removed by the housekeeping job. */
@@ -36,12 +37,14 @@ interface NotificationRow {
   travel_id: string | null;
   post_id: string | null;
   comment_text: string | null;
+  day: string | null;
   created_at: string;
   read_at: string | null;
 }
 
 export interface NotifyInput {
-  type: NotificationType;
+  /** Reminders are system messages: see `remind()`. */
+  type: Exclude<NotificationType, 'reminder'>;
   actorId: string;
   travelId?: string | null;
   postId?: string | null;
@@ -237,7 +240,74 @@ export class NotificationService {
         const travel = row.travel_id ? this.content.getTravel(row.travel_id) : undefined;
         return (travel && excerpt(travel.description, LIST_EXCERPT)) || null;
       }
+      case 'reminder':
+        return null;
     }
+  }
+
+  // ---------- Day reminder (V3-6) ----------
+
+  /** Stores a "forgot day N?" reminder and pushes it in the recipient's language. */
+  remind(userId: string, travelId: string, day: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO notifications (user_id, type, travel_id, day, created_at)
+         VALUES (?, 'reminder', ?, ?, ?)`,
+      )
+      .run(userId, travelId, day, new Date().toISOString());
+    const language = this.users.findById(userId)?.language ?? DEFAULT_LANGUAGE;
+    void this.push(userId, this.reminderPayload(travelId, day, language));
+  }
+
+  reminderPayload(travelId: string, day: string, language: Language): PushPayload {
+    const m = pushMessages(language);
+    const travel = this.content.getTravel(travelId);
+    const date = new Intl.DateTimeFormat(language, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(`${day}T12:00:00Z`));
+    return {
+      title: m.reminderTitle(travel ? dayNumberOf(travel.startDate, day) : 1),
+      body: m.reminderBody(date.charAt(0).toUpperCase() + date.slice(1), travel?.name ?? ''),
+      url: '/meldingen',
+      tag: `reminder-${travelId}-${day}`,
+      actions: [
+        { action: 'write', title: m.reminderWrite },
+        { action: 'rest', title: m.reminderRest },
+      ],
+      writeUrl: `/posts/nieuw?reis=${travelId}&datum=${day}`,
+      restDay: { travelId, day },
+    };
+  }
+
+  /**
+   * A step was published in the travel: reminders for days that now have one are read
+   * (the day is the step's day in the reminder's recipient's time zone).
+   */
+  resolveReminders(travelId: string): void {
+    const rows = this.db
+      .prepare(
+        `SELECT n.id, n.day, u.time_zone FROM notifications n JOIN users u ON u.id = n.user_id
+         WHERE n.type = 'reminder' AND n.travel_id = ? AND n.read_at IS NULL`,
+      )
+      .all(travelId) as { id: number; day: string; time_zone: string | null }[];
+    if (rows.length === 0) return;
+    const posts = this.content.listPosts(travelId);
+    const read = this.db.prepare('UPDATE notifications SET read_at = ? WHERE id = ?');
+    const now = new Date().toISOString();
+    for (const r of rows) {
+      const zone = zoneOrServer(r.time_zone);
+      if (posts.some((p) => localParts(new Date(p.date), zone).day === r.day)) read.run(now, r.id);
+    }
+  }
+
+  /** The day was marked as rest day: nobody needs to be reminded of it any more. */
+  dropReminders(travelId: string, day: string): void {
+    this.db
+      .prepare("DELETE FROM notifications WHERE type = 'reminder' AND travel_id = ? AND day = ?")
+      .run(travelId, day);
   }
 
   // ---------- Reading ----------
@@ -266,24 +336,50 @@ export class NotificationService {
     const rows = this.db
       .prepare(
         `SELECT n.id, n.type, n.actor_id, n.travel_id, n.post_id, c.text AS comment_text,
-                n.created_at, n.read_at
+                n.day, n.created_at, n.read_at
          FROM notifications n LEFT JOIN comments c ON c.id = n.comment_id
          WHERE n.user_id = ? ORDER BY n.id DESC LIMIT ?`,
       )
       .all(userId, PAGE_SIZE) as NotificationRow[];
     const refs = this.users.refs();
-    const items: AppNotification[] = rows.map((r) => ({
-      id: r.id,
-      type: r.type,
-      actor: (r.actor_id && refs.get(r.actor_id)) || null,
-      travelId: r.travel_id,
-      travelName: (r.travel_id && this.content.getTravel(r.travel_id)?.name) || null,
-      postId: r.post_id,
-      postTitle: (r.post_id && this.content.getPost(r.post_id)?.title) || null,
-      excerpt: this.explanation(r),
-      createdAt: r.created_at,
-      read: r.read_at !== null,
-    }));
+    const zone = zoneOrServer(this.users.findById(userId)?.timeZone);
+    const items: AppNotification[] = [];
+    // Likes on the same step, on the same day and with the same read state become one row.
+    const likeRows = new Map<string, AppNotification>();
+    for (const r of rows) {
+      const actor = (r.actor_id && refs.get(r.actor_id)) || null;
+      const likeKey =
+        r.type === 'like' && r.post_id
+          ? `${r.post_id}|${localParts(new Date(r.created_at), zone).day}|${r.read_at === null}`
+          : null;
+      const combined = likeKey ? likeRows.get(likeKey) : undefined;
+      if (combined) {
+        combined.ids.push(r.id);
+        if (actor && !combined.actors.some((a) => a.id === actor.id)) combined.actors.push(actor);
+        continue;
+      }
+      const post = r.post_id ? this.content.getPost(r.post_id) : undefined;
+      const travel = r.travel_id ? this.content.getTravel(r.travel_id) : undefined;
+      const item: AppNotification = {
+        id: r.id,
+        type: r.type,
+        actor,
+        actors: actor ? [actor] : [],
+        ids: [r.id],
+        photoAssetId: post?.photos[0] ?? null,
+        day: r.day,
+        dayNumber: travel && r.day ? dayNumberOf(travel.startDate, r.day) : null,
+        travelId: r.travel_id,
+        travelName: travel?.name ?? null,
+        postId: r.post_id,
+        postTitle: post?.title ?? null,
+        excerpt: this.explanation(r),
+        createdAt: r.created_at,
+        read: r.read_at !== null,
+      };
+      items.push(item);
+      if (likeKey) likeRows.set(likeKey, item);
+    }
     return { items, unread: this.countUnread(userId) };
   }
 
@@ -299,19 +395,19 @@ export class NotificationService {
     return row.n;
   }
 
-  markRead(userId: string, id?: number): void {
+  /** Marks the given notifications (a combined row has several ids) or, without ids, all as read. */
+  markRead(userId: string, ids?: number[]): void {
     const now = new Date().toISOString();
-    if (id === undefined) {
+    if (ids === undefined) {
       this.db
         .prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL')
         .run(now, userId);
-    } else {
-      this.db
-        .prepare(
-          'UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ?',
-        )
-        .run(now, id, userId);
+      return;
     }
+    const mark = this.db.prepare(
+      'UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ?',
+    );
+    this.db.transaction(() => ids.forEach((id) => mark.run(now, id, userId)))();
   }
 
   purgeOld(): void {

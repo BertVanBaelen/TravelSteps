@@ -1,32 +1,46 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { PostDetail, PostInput, RoutePreview, TravelSummary } from '@travelsteps/shared';
 import { ApiError, api, errorMessage } from '../api';
 import { useUser } from '../auth/AuthContext';
+import { CameraButton } from '../components/CameraButton';
+import { DatePicker, TimePicker } from '../components/DateTimePicker';
 import { Alert, Field, SelectField } from '../components/Field';
-import { travelOption } from '../components/TravelPicker';
-import { DateTimeField } from '../components/DateTimePicker';
 import { LazyRichTextEditor } from '../components/LazyRichTextEditor';
 import { LocationEditor, normalizeRoute, type RouteValue } from '../components/LocationEditor';
 import { Markdown } from '../components/Markdown';
 import { usePageTitle } from '../components/PageTitle';
 import { PhotoPicker } from '../components/PhotoPicker';
 import { SelectedPhotos } from '../components/SelectedPhotos';
-import { StatsEditor, formToStats, statsToForm, type StatsForm } from '../components/StatsEditor';
 import { SkeletonCards } from '../components/Skeleton';
-import { useT } from '../i18n';
-
-import { formatDay, formatNumber, fromLocalInput, parseNumber, toLocalInput } from '../lib/format';
-import { db, newPostId, useOnline, withTimeout } from '../offline/db';
-import { queuePost, savePost } from '../offline/sync';
+import { StatsEditor, formToStats, statsToForm, type StatsForm } from '../components/StatsEditor';
+import { travelOption } from '../components/TravelPicker';
+import { CheckIcon, PhotoIcon, PlusIcon, SendIcon, TrashIcon } from '../components/icons';
+import { pointKey, usePlaceNaming } from '../components/placeNaming';
 import { useCelebrate } from '../components/Celebration';
 import { useConfirm } from '../components/ConfirmDialog';
-
-import { PlusIcon, SendIcon, TrashIcon } from '../components/icons';
+import { useLanguage, useT } from '../i18n';
+import {
+  dateFormat,
+  formatDay,
+  formatNumber,
+  formatShortDateTime,
+  fromLocalInput,
+  parseNumber,
+  toLocalInput,
+} from '../lib/format';
+import { suggestFromPhotos, suggestionPatch, type Touched } from '../lib/places';
+import { travelDay } from '../lib/travel';
+import { usePhotoPoints } from '../lib/usePhotoPoints';
+import { db, newPostId, useOnline, withTimeout } from '../offline/db';
+import { forgetLocalPhotos, resolvePhotoIds, useLocalPhotos } from '../offline/photos';
+import { queuePost, savePost } from '../offline/sync';
 
 const EMPTY_ROUTE: RouteValue = { locations: [], segments: [], arrival: { mode: 'lopen' } };
 /** Max wait for local (IndexedDB) reads before the editor continues without them. */
 const LOCAL_TIMEOUT_MS = 2000;
+
+type Section = 1 | 2 | 3;
 
 /** The requested travel (?reis=) if the user may post in it, else the most recent ongoing one, else the newest. */
 function defaultTravel(travels: TravelSummary[], requested: string | null): string {
@@ -47,8 +61,57 @@ interface Suggestion {
   hoogtemeters?: number;
 }
 
+/** One of the three parts of the editor: open, or folded to a tick and a one-line summary. */
+function EditorSection({
+  n,
+  title,
+  summary,
+  open,
+  done,
+  onToggle,
+  children,
+}: {
+  n: Section;
+  title: string;
+  summary: string;
+  open: boolean;
+  done: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const msg = useT();
+  return (
+    <section className="card editor-section" id={`editor-section-${n}`}>
+      <h2 className="editor-section-head">
+        <button
+          type="button"
+          className="editor-section-toggle"
+          aria-expanded={open}
+          aria-controls={`editor-section-body-${n}`}
+          onClick={onToggle}
+        >
+          <span className={done ? 'editor-step done' : 'editor-step'} aria-hidden="true">
+            {done ? <CheckIcon /> : n}
+          </span>
+          <span className="editor-section-title">
+            {title}
+            {!open && <span className="editor-section-summary">{summary}</span>}
+          </span>
+          {!open && <span className="editor-section-change">{msg.editor.change}</span>}
+        </button>
+      </h2>
+      {open && (
+        <div id={`editor-section-body-${n}`} className="editor-section-body stack">
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function PostEditorPage() {
   const msg = useT();
+  const language = useLanguage();
   const me = useUser();
   const params = useParams();
   const [search, setSearch] = useSearchParams();
@@ -67,6 +130,7 @@ export function PostEditorPage() {
   const isNew = !params.id;
   usePageTitle(isNew ? msg.editor.newTitle : msg.editor.editTitle, {
     back: isNew ? '/' : `/post/${postId}`,
+    backLabel: msg.common.cancel,
   });
 
   const [travels, setTravels] = useState<TravelSummary[] | null>(null);
@@ -88,8 +152,15 @@ export function PostEditorPage() {
   const [preview, setPreview] = useState(false);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  /** The open part of the editor: a new step starts at the photos, an existing one is folded. */
+  const [open, setOpen] = useState<Section | null>(isNew ? 1 : null);
+  /** How far a new step has come (parts before it get a tick). */
+  const [reached, setReached] = useState<number>(isNew ? 1 : 4);
+
+  const names = usePlaceNaming(route, setRoute);
 
   // A one-day travel has no date to choose: the step is on that day, only the time varies.
   const fixedDay = travels?.find((t) => t.id === travelId && t.endDate === t.startDate)?.startDate;
@@ -106,16 +177,26 @@ export function PostEditorPage() {
     setDate(toLocalInput(input.date));
     setBody(input.body ?? '');
     setPhotos(input.photos ?? []);
-    setRoute(
-      normalizeRoute({
-        locations: input.locations ?? [],
-        segments: input.segments ?? [],
-        arrival: input.arrival ?? null,
-      }),
-    );
+    const next = normalizeRoute({
+      locations: input.locations ?? [],
+      segments: input.segments ?? [],
+      arrival: input.arrival ?? null,
+    });
+    // Places that are already there are never named (or renamed) behind the traveller's back.
+    names.seed(next.locations);
+    setRoute(next);
     setStats(statsForm ?? statsToForm({ ...input.stats, custom: input.stats?.custom ?? [] }));
     setBaseUpdatedAt(input.baseUpdatedAt);
   }
+
+  /**
+   * What the traveller has decided themselves. Suggestions from the photos only fill the rest:
+   * everything of an existing or restored step counts as decided, so does a requested travel/day.
+   */
+  const touched = useRef<Touched>({
+    travel: Boolean(requestedTravel.current),
+    date: Boolean(requestedDay),
+  });
 
   async function loadServer(): Promise<void> {
     const { post } = await api<{ post: PostDetail }>(`/posts/${postId}`);
@@ -146,7 +227,12 @@ export function PostEditorPage() {
       });
       if (cancelled) return;
       if (local) {
+        touched.current = { travel: true, date: true, places: true };
         applyInput(local.input, 'statsForm' in local ? local.statsForm : undefined);
+        if (isNew && 'section' in local && local.section) {
+          setOpen(local.section);
+          setReached(local.section);
+        }
         if (!isNew) {
           setLocalNotice(true);
           // Only the permission is needed from the server; the local version stays.
@@ -155,6 +241,7 @@ export function PostEditorPage() {
             .catch(() => undefined);
         }
       } else if (!isNew) {
+        touched.current = { travel: true, date: true, places: true };
         await loadServer();
       }
       if (!cancelled) setLoaded(true);
@@ -165,6 +252,65 @@ export function PostEditorPage() {
       cancelled = true;
     };
   }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- Suggestions from the photos: travel, date and time, and the places ----
+  const localPhotos = useLocalPhotos(photos);
+  const photoPoints = usePhotoPoints(photos, localPhotos);
+  const photoSuggestion = useMemo(
+    () => suggestFromPhotos(photoPoints, travels ?? []),
+    [photoPoints, travels],
+  );
+  const [suggested, setSuggested] = useState<{ travel: boolean; date: boolean; places: number }>({
+    travel: false,
+    date: false,
+    places: 0,
+  });
+  const [hints, setHints] = useState<Record<string, string>>({});
+  /** The places now are what an earlier suggestion put there (and may be replaced by a better one). */
+  const placesSuggested = useRef(false);
+  const current = useRef({ travelId, date, locations: route.locations });
+  current.current = { travelId, date, locations: route.locations };
+
+  useEffect(() => {
+    if (!loaded || !isNew) return;
+    const patch = suggestionPatch(
+      photoSuggestion,
+      touched.current,
+      current.current,
+      placesSuggested.current,
+    );
+    if (patch.travelId) setTravelId(patch.travelId);
+    if (patch.takenAt) setDate(toLocalInput(patch.takenAt));
+    if (patch.places) {
+      const places = patch.places.slice(0, 50);
+      placesSuggested.current = true;
+      setRoute((r) =>
+        normalizeRoute(
+          {
+            ...r,
+            locations: places.map((c) => ({
+              lat: c.lat,
+              lng: c.lng,
+              ...(c.name ? { name: c.name } : {}),
+            })),
+          },
+          r.locations[0],
+        ),
+      );
+      setHints(
+        Object.fromEntries(
+          places.filter((c) => c.from).map((c) => [pointKey(c), msg.locations.fromPhoto(c.from!)]),
+        ),
+      );
+    }
+    if (patch.travelId || patch.takenAt || patch.places) {
+      setSuggested((s) => ({
+        travel: Boolean(patch.travelId) || s.travel,
+        date: Boolean(patch.takenAt) || s.date,
+        places: patch.places?.length ?? s.places,
+      }));
+    }
+  }, [photoSuggestion, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function buildInput(strict: boolean): PostInput {
     let parsedStats;
@@ -194,11 +340,19 @@ export function PostEditorPage() {
     route.segments.map((s) => s.mode),
     route.arrival?.mode ?? null,
   ];
-  const snapshot = JSON.stringify([travelId, title, date, body, photos, routeSig, stats]);
+  const snapshot = JSON.stringify([travelId, title, date, body, photos, routeSig, stats, open]);
   const first = useRef(true);
   /** Set once the post is published or queued: no more autosaves or URL changes. */
   const done = useRef(false);
   const pendingSave = useRef<Promise<unknown>>(Promise.resolve());
+  const draftRecord = () => ({
+    id: postId,
+    isNew,
+    input: buildInput(false),
+    statsForm: stats,
+    section: open ?? (1 as Section),
+    savedAt: Date.now(),
+  });
   useEffect(() => {
     if (!loaded || done.current) return;
     if (first.current) {
@@ -208,7 +362,7 @@ export function PostEditorPage() {
     const t = window.setTimeout(() => {
       if (done.current) return;
       const save = db.drafts
-        .put({ id: postId, isNew, input: buildInput(false), statsForm: stats, savedAt: Date.now() })
+        .put(draftRecord())
         .then(() => {
           if (isNew && !conceptId && !done.current)
             setSearch({ concept: postId }, { replace: true });
@@ -289,6 +443,7 @@ export function PostEditorPage() {
 
   async function finish(input: PostInput) {
     setBusy(true);
+    setBusyLabel(null);
     setError(null);
     setConflict(false);
     // A new step first gets its full-screen animation; only then is it published.
@@ -298,12 +453,18 @@ export function PostEditorPage() {
       return;
     }
     try {
-      const post = await savePost(postId, isNew, input);
+      // Photos taken in the app are in Immich before the step goes out (the step then shows them).
+      if (input.photos?.some((id) => localPhotos.has(id))) setBusyLabel(msg.editor.uploadingPhotos);
+      const resolved = { ...input, photos: await resolvePhotoIds(input.photos ?? []) };
+      setBusyLabel(null);
+      const post = await savePost(postId, isNew, resolved);
       // Navigate right away; cleaning up the local copy must not hold up the user.
       done.current = true;
       forgetLocal();
+      void forgetLocalPhotos(input.photos ?? []);
       navigate(`/post/${post.id}`, { replace: true });
     } catch (err) {
+      setBusyLabel(null);
       if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
         await queueLocally(input);
         return;
@@ -317,14 +478,45 @@ export function PostEditorPage() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    // Enter in a field of the first parts goes to the next part, it does not publish.
+    if (isNew && open !== null && open !== 3) {
+      goTo((open + 1) as Section);
+      return;
+    }
+    if (!title.trim()) {
+      setError(msg.editor.titleRequired);
+      goTo(3);
+      return;
+    }
     let input: PostInput;
     try {
       input = buildInput(true);
     } catch (err) {
       setError((err as Error).message);
+      goTo(3);
       return;
     }
     void finish(input);
+  }
+
+  function goTo(n: Section | null) {
+    setOpen(n);
+    if (n) {
+      setReached((r) => Math.max(r, n));
+      // After the section has opened, bring it into view (the sticky bar must not cover it).
+      window.setTimeout(
+        () => document.getElementById(`editor-section-${n}`)?.scrollIntoView({ block: 'start' }),
+        0,
+      );
+    }
+  }
+
+  /** "Bewaar als concept": the draft is written now; the list is in Profiel. */
+  async function saveDraft() {
+    setBusy(true);
+    await withTimeout(db.drafts.put(draftRecord()), LOCAL_TIMEOUT_MS, null).catch(() => null);
+    done.current = true;
+    navigate('/profiel');
   }
 
   function keepMine() {
@@ -409,8 +601,26 @@ export function PostEditorPage() {
     );
   }
 
+  const travel = travels?.find((t) => t.id === travelId);
+  const [dayPart = '', timePart = '12:00'] = date.split('T');
+  const dayNumber = travel && dayPart ? travelDay(travel, dayPart) : null;
+  const whenText = date ? formatShortDateTime(fromLocalInput(date)) : '';
+  const suggestedWhat = [
+    suggested.travel ? msg.editor.suggestTravel : null,
+    suggested.date ? msg.editor.suggestDate : null,
+    suggested.places > 0 ? msg.editor.suggestPlaces(suggested.places) : null,
+  ].filter((x): x is string => x !== null);
+  const lastPart = open === 3 || open === null;
+
+  const sectionProps = (n: Section) => ({
+    n,
+    open: open === n,
+    done: isNew ? n < reached || (n === reached && open !== n && reached > 1) : true,
+    onToggle: () => goTo(open === n ? null : n),
+  });
+
   return (
-    <section className="page">
+    <section className="page editor-page">
       {localNotice && (
         <Alert kind="info">
           {msg.sync.localVersion}{' '}
@@ -421,18 +631,145 @@ export function PostEditorPage() {
       )}
       {!online && <Alert kind="info">{msg.sync.offlineEditor}</Alert>}
       <form className="stack" onSubmit={submit}>
-        <div className="card stack">
+        {isNew && (
+          <ol className="editor-progress" aria-label={msg.editor.progress}>
+            {([1, 2, 3] as const).map((n) => (
+              <li key={n}>
+                <button
+                  type="button"
+                  className={open === n ? 'active' : n < reached ? 'reached' : ''}
+                  aria-current={open === n ? 'step' : undefined}
+                  onClick={() => goTo(n)}
+                >
+                  {n} ·{' '}
+                  {n === 1
+                    ? msg.editor.sectionPhotos
+                    : n === 2
+                      ? msg.editor.sectionWhere
+                      : msg.editor.sectionStory}
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <EditorSection
+          {...sectionProps(1)}
+          title={msg.editor.sectionPhotos}
+          summary={msg.editor.photosSummary(photos.length)}
+        >
+          <div className="photo-sources">
+            <CameraButton
+              disabled={!me.hasImmichKey}
+              onAdded={(ids) => setPhotos((p) => [...p, ...ids.filter((id) => !p.includes(id))])}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setPicking(true)}
+              disabled={!online}
+            >
+              <PhotoIcon />
+              {msg.photos.fromImmich}
+            </button>
+          </div>
+          {!me.hasImmichKey && <p className="muted">{msg.photos.needsKey}</p>}
+          {!online && <p className="muted">{msg.sync.photosOnlineOnly}</p>}
+          {me.hasImmichKey && <p className="muted">{msg.photos.cameraHint}</p>}
+          <SelectedPhotos photos={photos} onChange={setPhotos} />
+          {isNew && photos.length === 0 && (
+            <button type="button" className="btn btn-link" onClick={() => goTo(2)}>
+              {msg.editor.skipPhotos}
+            </button>
+          )}
+        </EditorSection>
+
+        <EditorSection
+          {...sectionProps(2)}
+          title={msg.editor.sectionWhere}
+          summary={msg.editor.whereSummary(travel?.name ?? '', whenText, route.locations.length)}
+        >
+          {suggestedWhat.length > 0 && (
+            <Alert kind="info">
+              {msg.editor.suggested(
+                new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(
+                  suggestedWhat,
+                ),
+              )}
+            </Alert>
+          )}
           {postable && postable.length > 1 && (
             <SelectField
               label={msg.editor.travel}
               name="travelId"
               value={travelId}
-              onChange={setTravelId}
+              onChange={(v) => {
+                touched.current.travel = true;
+                setTravelId(v);
+              }}
               options={postable.map((t) =>
                 travelOption(t, t.owner.id !== me.id ? ` (${t.owner.displayName})` : ''),
               )}
             />
           )}
+          {fixedDay ? (
+            <p className="muted">{msg.editor.oneDayTravel(formatDay(fixedDay))}</p>
+          ) : (
+            <div className="field">
+              <label className="field-label" htmlFor="post-day">
+                {msg.editor.dayRow}
+              </label>
+              <DatePicker
+                id="post-day"
+                title={msg.editor.dayRow}
+                value={dayPart}
+                onChange={(d) => {
+                  touched.current.date = true;
+                  setDate(`${d}T${timePart}`);
+                }}
+              />
+              {dayNumber !== null && (
+                <span className="field-hint">
+                  {dateFormat({ weekday: 'long' }).format(new Date(`${dayPart}T12:00:00`))} ·{' '}
+                  {msg.editor.dayNumber(dayNumber)}
+                </span>
+              )}
+            </div>
+          )}
+          <div className="field">
+            <span className="field-label">{msg.editor.timeRow}</span>
+            <TimePicker
+              title={msg.editor.timeRow}
+              value={timePart}
+              onChange={(t) => {
+                touched.current.date = true;
+                setDate(`${dayPart}T${t}`);
+              }}
+            />
+          </div>
+          <h3 className="editor-subtitle">{msg.locations.title}</h3>
+          <LocationEditor
+            value={route}
+            onChange={setRoute}
+            names={names}
+            travelId={travelId}
+            postId={isNew ? undefined : postId}
+            date={date ? fromLocalInput(date) : new Date().toISOString()}
+            photoCount={photos.length}
+            photoPoints={photoPoints}
+            hints={hints}
+            onRoute={onRoute}
+            onEdit={() => {
+              touched.current.places = true;
+            }}
+          />
+        </EditorSection>
+
+        <EditorSection
+          {...sectionProps(3)}
+          title={msg.editor.sectionStory}
+          summary={msg.editor.storySummary(title.trim())}
+        >
           <Field
             label={msg.editor.title}
             name="title"
@@ -440,14 +777,6 @@ export function PostEditorPage() {
             onChange={(e) => setTitle(e.target.value)}
             maxLength={150}
             required
-          />
-          <DateTimeField
-            label={msg.editor.date}
-            name="date"
-            value={date}
-            onChange={setDate}
-            fixedDay={fixedDay}
-            hint={fixedDay ? msg.editor.oneDayTravel(formatDay(fixedDay)) : undefined}
           />
           <div className="field">
             <div className="field-head">
@@ -489,53 +818,31 @@ export function PostEditorPage() {
             )}
             <span className="field-hint">{msg.richText.hint}</span>
           </div>
-        </div>
-
-        <div className="card stack">
-          <h2>{msg.editor.photos}</h2>
-          <SelectedPhotos photos={photos} onChange={setPhotos} />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setPicking(true)}
-            disabled={!online}
-          >
-            {msg.editor.addPhotos}
-          </button>
-          {!online && <p className="muted">{msg.sync.photosOnlineOnly}</p>}
-        </div>
-
-        <div className="card stack">
-          <h2>{msg.locations.title}</h2>
-          <LocationEditor
-            value={route}
-            onChange={setRoute}
-            travelId={travelId}
-            postId={isNew ? undefined : postId}
-            date={date ? fromLocalInput(date) : new Date().toISOString()}
-            photos={photos}
-            onRoute={onRoute}
-          />
-        </div>
-
-        <div className="card stack">
-          <h2>{msg.editor.stats}</h2>
-          <p className="muted">{msg.editor.statsHint}</p>
-          {suggestion && (
-            <Alert kind="info">
-              {msg.locations.suggestion(
-                suggestion.afstand !== undefined ? `${formatNumber(suggestion.afstand)} km` : null,
-                suggestion.hoogtemeters !== undefined
-                  ? `${formatNumber(suggestion.hoogtemeters)} m`
-                  : null,
-              )}{' '}
-              <button type="button" className="btn-text" onClick={takeSuggestion}>
-                {msg.locations.takeOver}
-              </button>
-            </Alert>
-          )}
-          <StatsEditor value={stats} onChange={setStats} />
-        </div>
+          <details className="editor-stats">
+            <summary>{msg.editor.statsOptional}</summary>
+            <div className="stack">
+              <p className="muted">
+                {msg.editor.statsFromRoute} {msg.editor.statsHint}
+              </p>
+              {suggestion && (
+                <Alert kind="info">
+                  {msg.locations.suggestion(
+                    suggestion.afstand !== undefined
+                      ? `${formatNumber(suggestion.afstand)} km`
+                      : null,
+                    suggestion.hoogtemeters !== undefined
+                      ? `${formatNumber(suggestion.hoogtemeters)} m`
+                      : null,
+                  )}{' '}
+                  <button type="button" className="btn-text" onClick={takeSuggestion}>
+                    {msg.locations.takeOver}
+                  </button>
+                </Alert>
+              )}
+              <StatsEditor value={stats} onChange={setStats} />
+            </div>
+          </details>
+        </EditorSection>
 
         {error && <Alert kind="error">{error}</Alert>}
         {conflict && (
@@ -553,16 +860,39 @@ export function PostEditorPage() {
             </button>
           </div>
         )}
-        <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
-          <SendIcon />
-          {busy
-            ? msg.common.saving
-            : !online
-              ? msg.sync.saveOffline
-              : isNew
-                ? msg.editor.publish
-                : msg.common.save}
-        </button>
+
+        <div className="editor-bar">
+          {isNew && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => void saveDraft()}
+              disabled={busy}
+            >
+              {msg.editor.saveDraft}
+            </button>
+          )}
+          {isNew && !lastPart ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => goTo(((open ?? 0) + 1) as Section)}
+            >
+              {msg.editor.next}
+            </button>
+          ) : (
+            <button className="btn btn-primary" type="submit" disabled={busy}>
+              <SendIcon />
+              {busy
+                ? (busyLabel ?? msg.common.saving)
+                : !online
+                  ? msg.sync.saveOffline
+                  : isNew
+                    ? msg.editor.publish
+                    : msg.common.save}
+            </button>
+          )}
+        </div>
       </form>
 
       {!isNew && canDelete && (

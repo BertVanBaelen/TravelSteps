@@ -1,6 +1,6 @@
 # Phase V3-6 – Notifications & day reminder
 
-Status: ⏳ planned (target 2.6.0) – needs rest days from V3-5
+Status: ✅ implemented (2.6.0)
 
 Mockup board: *Notifications*.
 
@@ -65,3 +65,28 @@ A notification list that scans at a glance, and a gentle reminder when a travel 
 - "Het was een rustdag" from the notification marks the day and removes the reminder.
 - List grouping and combined likes correct; marking a group read marks every id.
 - Typecheck, lint, tests and build pass; push tested on Android Chrome and iOS PWA.
+
+## Status – ✅ implemented (2.6.0)
+- Migration 11: `users.reminder_enabled` / `reminder_time` / `time_zone`; `notifications` rebuilt
+  (ids and links kept) so `type` may be `reminder` and with a `day` column; `reminders_sent`
+  (PK user/travel/day, cascades). Upgrade test covers it.
+- `ReminderScheduler` (`notifications/reminders.ts`): runs every 5 min, sends within 10 min after
+  the user's `reminderTime` in their time zone (server zone as fallback); skips viewers, disabled
+  users, ended/future travels, rest days and days with a step (in the user's zone); a missed run is
+  not made up. `NotificationService.remind()` stores the row and pushes with actions `write` and
+  `rest`. A post (create/edit) or a rest day removes or resolves the reminder.
+- `GET /notifications` returns `actors`, `ids`, `photoAssetId`, `day`, `dayNumber`; likes are
+  grouped per step, local day and read state; `POST /notifications/read` accepts `ids`.
+  `PATCH /api/profile` accepts `reminderEnabled`, `reminderTime`, `timeZone`.
+- `NotificationsPage` rewritten (Vandaag / Deze week / Eerder, icon badges, step photo, combined
+  likes, reminder row with Stap schrijven / Het was een rustdag – disabled offline, unknown types
+  get a generic line). Profile › Meldingen has the reminder switch and time; the app reports the
+  device time zone at start-up. `push-sw.js` shows the buttons and does the rest-day call itself
+  (falls back to opening `/meldingen`).
+- Tests: `server/test/reminders.test.ts` (15), `web/src/lib/notifications.test.ts` (3); checked in
+  the browser on seeded data (grouping, combined likes, rest-day button, settings, phone width).
+
+### Not done / to check
+- Web Push with the action buttons on a real Android Chrome and iOS PWA (browsers differ in how
+  many buttons they show); 130 % and 200 % text on a real device; changelog screenshots for 2.6.0.
+- Step photos in the list need Immich; not seen with real thumbnails.

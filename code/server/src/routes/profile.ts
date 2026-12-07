@@ -69,8 +69,8 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
   const ctx = app.ctx;
 
   app.patch('/', async (req) => {
-    const { displayName, language } = updateProfileSchema.parse(req.body);
-    const user = ctx.users.update(currentUser(req).id, { displayName, language });
+    const patch = updateProfileSchema.parse(req.body);
+    const user = ctx.users.update(currentUser(req).id, patch);
     return { user: toPublicUser(user) };
   });
 

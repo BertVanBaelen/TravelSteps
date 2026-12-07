@@ -11,6 +11,7 @@ import { useAuth, useUser } from '../auth/AuthContext';
 import { useBlog } from '../blog/BlogContext';
 import { Avatar } from '../components/Avatar';
 import { useConfirm } from '../components/ConfirmDialog';
+import { TimePicker } from '../components/DateTimePicker';
 import { Alert, Field, SelectField } from '../components/Field';
 import {
   BellIcon,
@@ -581,6 +582,54 @@ function TrustedSection() {
   );
 }
 
+/** Reminder for a travel day without a step (V3-6): on/off and the time of day. */
+function ReminderCard() {
+  const msg = useT();
+  const user = useUser();
+  const { setUser } = useAuth();
+  const online = useOnline();
+  const [error, setError] = useState<string | null>(null);
+  const enabled = user.reminderEnabled !== false;
+  const time = user.reminderTime ?? '21:00';
+
+  async function save(patch: { reminderEnabled?: boolean; reminderTime?: string }) {
+    setError(null);
+    try {
+      const r = await api<{ user: PublicUser }>('/profile', { method: 'PATCH', body: patch });
+      setUser(r.user);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <div className="card stack">
+      <h2>{msg.notifications.reminderSettingTitle}</h2>
+      <p className="muted">{msg.notifications.reminderSettingHint}</p>
+      {error && <Alert kind="error">{error}</Alert>}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={!online}
+          onChange={(e) => void save({ reminderEnabled: e.target.checked })}
+        />
+        <span>{msg.notifications.reminderSettingOn}</span>
+      </label>
+      {enabled && (
+        <div className="field">
+          <span className="field-label">{msg.notifications.reminderSettingTime}</span>
+          <TimePicker
+            value={time}
+            title={msg.notifications.reminderSettingTime}
+            onChange={(reminderTime) => online && void save({ reminderTime })}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function NotificationsSection() {
   const msg = useT();
   const user = useUser();
@@ -590,6 +639,7 @@ function NotificationsSection() {
   return (
     <>
       <PushToggle />
+      {isTraveller(user.role) && <ReminderCard />}
       <div className="card stack">
         <h2>{msg.notifications.subscriptionsTitle}</h2>
         <p className="muted">{msg.notifications.subscriptionsHint}</p>

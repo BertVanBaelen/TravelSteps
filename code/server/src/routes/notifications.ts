@@ -45,7 +45,9 @@ export async function travellerRoutes(app: FastifyInstance): Promise<void> {
   });
 }
 
-const readSchema = z.object({ id: z.number().int().positive().optional() });
+const idSchema = z.number().int().positive();
+/** `id` is what v2 clients send; `ids` marks every notification behind a combined row. */
+const readSchema = z.object({ id: idSchema.optional(), ids: z.array(idSchema).max(200).optional() });
 
 export async function notificationRoutes(app: FastifyInstance): Promise<void> {
   const { notifications } = app.ctx;
@@ -54,10 +56,11 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/unread', async (req) => ({ unread: notifications.unreadCount(currentUser(req).id) }));
 
-  /** Marks one notification (`{id}`) or all (`{}`) as read. */
+  /** Marks one notification (`{id}`), several (`{ids}`) or all (`{}`) as read. */
   app.post('/read', async (req) => {
     const me = currentUser(req);
-    notifications.markRead(me.id, readSchema.parse(req.body ?? {}).id);
+    const { id, ids } = readSchema.parse(req.body ?? {});
+    notifications.markRead(me.id, ids ?? (id === undefined ? undefined : [id]));
     return { unread: notifications.unreadCount(me.id) };
   });
 }

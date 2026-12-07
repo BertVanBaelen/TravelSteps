@@ -887,7 +887,17 @@ describe('routes en kaart', () => {
 
     orsFails = false;
     const search = await call('GET', '/api/routing/search?q=Bergen', admin);
-    expect(search.json().results).toEqual([{ name: 'Bergen, Noorwegen', lat: 60.39, lng: 5.32 }]);
+    // The old fields are unchanged; kind, title and context are added.
+    expect(search.json().results).toMatchObject([
+      {
+        name: 'Bergen, Noorwegen',
+        lat: 60.39,
+        lng: 5.32,
+        kind: 'place',
+        title: 'Bergen',
+        context: 'Noorwegen',
+      },
+    ]);
   });
 
   it('zonder sleutel: rechte lijnen, routing-endpoints alleen voor reizigers', async () => {

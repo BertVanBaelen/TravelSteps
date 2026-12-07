@@ -11,6 +11,11 @@ export interface PushMessages {
   likeBody: (actor: string, title: string) => string;
   commentTitle: (actor: string, title: string) => string;
   commentBody: string;
+  reminderTitle: (dayNumber: number) => string;
+  /** `date` is the long weekday and date of the empty day. */
+  reminderBody: (date: string, travel: string) => string;
+  reminderWrite: string;
+  reminderRest: string;
 }
 
 const nl: PushMessages = {
@@ -28,6 +33,11 @@ const nl: PushMessages = {
   likeBody: (actor, title) => `${actor} gaf een like op ${title}.`,
   commentTitle: (actor, title) => `${actor} reageerde op ${title}`,
   commentBody: 'Bekijk de reactie bij je stap.',
+  reminderTitle: (n) => `Dag ${n} vergeten?`,
+  reminderBody: (date, travel) =>
+    `${date} heeft nog geen stap in ${travel}. Een paar zinnen en één foto is genoeg.`,
+  reminderWrite: 'Stap schrijven',
+  reminderRest: 'Rustdag',
 };
 
 const en: PushMessages = {
@@ -45,6 +55,11 @@ const en: PushMessages = {
   likeBody: (actor, title) => `${actor} liked ${title}.`,
   commentTitle: (actor, title) => `${actor} commented on ${title}`,
   commentBody: 'See the comment on your step.',
+  reminderTitle: (n) => `Forgot day ${n}?`,
+  reminderBody: (date, travel) =>
+    `${date} has no step in ${travel} yet. A few sentences and one photo is enough.`,
+  reminderWrite: 'Write a step',
+  reminderRest: 'Rest day',
 };
 
 const MESSAGES: Record<Language, PushMessages> = { nl, en };
