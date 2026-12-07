@@ -666,8 +666,10 @@ export const nl = {
       `De route is ${[km, m].filter(Boolean).join(' en ')}.`,
     takeOver: 'Overnemen',
     searchLabel: 'Zoek een plaats of adres',
-    searchHintAuto: 'Typ minstens 3 letters, bijvoorbeeld een restaurant, hotel of straat.',
-    searchHintManual: 'Typ een plaats, restaurant of adres en tik op Zoeken.',
+    searchHintAuto:
+      'Typ minstens 3 letters, bijvoorbeeld een restaurant, hotel of straat. Wat je typt, gaat naar OpenRouteService.',
+    searchHintManual:
+      'Typ een plaats, restaurant of adres en tik op Zoeken. Wat je typt, gaat naar Nominatim (OpenStreetMap).',
     searchLoading: 'Zoeken…',
     searchCount: (n: number) =>
       n === 0 ? 'Niets gevonden.' : n === 1 ? '1 resultaat.' : `${n} resultaten.`,

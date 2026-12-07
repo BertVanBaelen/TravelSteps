@@ -10,7 +10,7 @@ import { UPLOAD_MAX_BYTES } from '@travelsteps/shared';
 import { buildApp } from '../src/app.js';
 import { openDatabase, type DB } from '../src/db.js';
 import { cleanFileName, parseTakenAt, sameImageType, sniffImage } from '../src/immich/upload.js';
-import { RoutingService } from '../src/routing/service.js';
+import { Pacer, RoutingService } from '../src/routing/service.js';
 
 const CSRF = { 'x-requested-with': 'TravelSteps' };
 const KEY = 'sleutel-van-bert-123';
@@ -204,7 +204,7 @@ describe('plaatsen zoeken en benoemen (RoutingService)', () => {
         },
       ]);
     });
-    const routing = new RoutingService(undefined, undefined, undefined, nominatim);
+    const routing = new RoutingService(undefined, undefined, undefined, nominatim, 0);
     const results = await routing.search('roma', { lat: 51.05, lng: 3.72 });
     expect(results.map((r) => [r.kind, r.title, r.context])).toEqual([
       ['venue', 'Pizzeria Roma', 'Hoofdstraat 12, Gent, België'],
@@ -286,7 +286,7 @@ describe('plaatsen zoeken en benoemen (RoutingService)', () => {
         },
       }),
     );
-    const routing = new RoutingService(undefined, undefined, undefined, nominatim);
+    const routing = new RoutingService(undefined, undefined, undefined, nominatim, 0);
     const near = await routing.reversePlace(51.0541, 3.725);
     expect(near.venue).toMatchObject({ name: 'Pizzeria Roma', kind: 'restaurant' });
     expect(near.venue!.distanceM).toBeGreaterThan(5);
@@ -301,6 +301,44 @@ describe('plaatsen zoeken en benoemen (RoutingService)', () => {
   it('reversePlace geeft leeg terug als de dienst faalt', async () => {
     const url = await fake((_req, _body, res) => res.writeHead(500).end());
     expect(await new RoutingService('sleutel', url).reversePlace(51, 3)).toEqual({});
+  });
+
+  it('Nominatim: aanvragen starten minstens een tussenpauze na elkaar en melden zich met de app-naam', async () => {
+    const starts: number[] = [];
+    const agents: string[] = [];
+    const nominatim = await fake((req, _body, res) => {
+      starts.push(Date.now());
+      agents.push(String(req.headers['user-agent']));
+      json(res, { name: 'Gent', address: { city: 'Gent' } });
+    });
+    const routing = new RoutingService(undefined, undefined, undefined, nominatim, 150);
+    // Three different spots at once (places from photos): the upstream sees them one by one.
+    const names = await Promise.all([
+      routing.reverse(51.01, 3.01),
+      routing.reverse(51.02, 3.02),
+      routing.reverse(51.03, 3.03),
+    ]);
+    expect(names).toEqual(['Gent', 'Gent', 'Gent']);
+    expect(starts).toHaveLength(3);
+    // Loose bound (gap 150 ms): timers and connection set-up make the exact spacing jitter.
+    expect(starts[1]! - starts[0]!).toBeGreaterThanOrEqual(100);
+    expect(starts[2]! - starts[1]!).toBeGreaterThanOrEqual(100);
+    expect(agents[0]).toMatch(/^TravelSteps\/\d+\.\d+\.\d+ \(\+https:\/\/github\.com\//);
+    // A repeat is answered from the cache and does not take a turn.
+    await routing.reverse(51.01, 3.01);
+    expect(starts).toHaveLength(3);
+  });
+
+  it('Pacer: een eerste aanvraag wacht niet, de volgende een tussenpauze, een te lange rij wordt geweigerd', () => {
+    const pacer = new Pacer(1_000, 3_000);
+    expect(pacer.reserve(0)).toBe(0);
+    expect(pacer.reserve(0)).toBe(1_000);
+    expect(pacer.reserve(100)).toBe(1_900);
+    expect(pacer.reserve(100)).toBe(2_900);
+    // The next slot would start at 4 000 ms: more than 3 000 ms from now.
+    expect(pacer.reserve(100)).toBeNull();
+    // A refused call took no slot; later the line is empty again.
+    expect(pacer.reserve(10_000)).toBe(0);
   });
 });
 

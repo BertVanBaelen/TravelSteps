@@ -1,4 +1,9 @@
-import { haversineKm, type Location, type TravelSummary } from '@travelsteps/shared';
+import {
+  haversineKm,
+  type GeocodeResult,
+  type Location,
+  type TravelSummary,
+} from '@travelsteps/shared';
 import { dayOf } from './travel';
 
 /** What the editor knows about one photo: from Immich, or from the phone for a new one. */
@@ -130,4 +135,9 @@ export function suggestionPatch(
     patch.places = s.places;
   }
   return patch;
+}
+
+/** The name a search result gives a place: its own title, else the first part of its label. */
+export function placeName(r: Pick<GeocodeResult, 'title' | 'name'>): string {
+  return (r.title || r.name.split(',')[0]!).trim().slice(0, 120);
 }

@@ -6,7 +6,7 @@ Travel blog (PWA) with a timeline, map and Immich photos for several travellers.
 Docker container (or Home Assistant add-on) on the Home Assistant server and is made publicly
 reachable through a Cloudflare Tunnel. The app is available in **Dutch and English**.
 
-Version **2.8.0** – changes per version (with screenshots) in [code/CHANGELOG.md](code/CHANGELOG.md).
+Version **2.9.0** – changes per version (with screenshots) in [code/CHANGELOG.md](code/CHANGELOG.md).
 Planned extensions: see the [V2 roadmap](V2%20roadmap.md); sharing and admin statistics are
 postponed to a later version ([`Analysis/VX/`](Analysis/VX/README.md)).
 
@@ -94,7 +94,7 @@ folder `/share/travelsteps` simply stays) and start. Then remove the local add-o
    docker compose up -d --build
    docker compose logs -f
    ```
-4. Check: `curl http://localhost:8080/api/health` → `{"status":"ok","version":"2.8.0"}`.
+4. Check: `curl http://localhost:8080/api/health` → `{"status":"ok","version":"2.9.0"}`.
 
 ## Cloudflare Tunnel
 
@@ -207,7 +207,12 @@ routes are stored in the post.
 while you type (restaurants, hotels, streets, towns; results near the last place first). Without a
 key it uses the public Nominatim service and only searches when the traveller taps **Search**
 (Nominatim does not allow search-as-you-type). What is typed there and the coordinates around it
-are sent to that service; photos never are.
+are sent to that service, named under the search field; photos never are. The public Nominatim
+allows one request per second for the whole app, so the app queues its lookups and identifies
+itself in the `User-Agent` as the [usage policy](https://operations.osmfoundation.org/policies/nominatim/)
+asks; for heavy use run your own Nominatim or set an OpenRouteService key. The maps credit
+openrouteservice.org and OpenStreetMap, as the
+[OpenRouteService terms](https://openrouteservice.org/?p=940) require.
 
 ## Backups and restore
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TravelSummary } from '@travelsteps/shared';
 import {
   clusterPhotos,
+  placeName,
   suggestFromPhotos,
   suggestionPatch,
   travelFor,
@@ -134,5 +135,20 @@ describe('suggesties', () => {
   it('doet niets zonder bruikbare foto’s', () => {
     const none = suggestFromPhotos([photo('1', null, null, null)], travels);
     expect(suggestionPatch(none, {}, empty, false)).toEqual({});
+  });
+});
+
+describe('placeName', () => {
+  it('geeft een gekozen zoekresultaat zijn eigen titel, anders het eerste deel van het label', () => {
+    expect(placeName({ title: 'Pizzeria Roma', name: 'Pizzeria Roma, Gent, België' })).toBe(
+      'Pizzeria Roma',
+    );
+    expect(placeName({ name: 'Gent, Oost-Vlaanderen, België' })).toBe('Gent');
+    // An empty title is no title.
+    expect(placeName({ title: '', name: 'Gent, België' })).toBe('Gent');
+  });
+
+  it('knipt af op 120 tekens, zoals de editor het veld begrenst', () => {
+    expect(placeName({ name: 'x'.repeat(300) })).toHaveLength(120);
   });
 });

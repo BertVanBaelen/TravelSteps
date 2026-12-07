@@ -90,7 +90,7 @@ A step consists of:
 Each location can be added via:
 - current GPS position,
 - tapping on a map,
-- searching a place name or address (geocoding; **while typing** when an OpenRouteService key is set, otherwise with a **Zoek** button on Nominatim, which forbids search-as-you-type) (V3-7),
+- searching a place name or address (geocoding; **while typing** when an OpenRouteService key is set, otherwise with a **Zoek** button on Nominatim, which forbids search-as-you-type); the hint under the field says which service receives what is typed (V3-7, V3-9),
 - the EXIF GPS data of a selected photo.
 
 - **Names (V3-7):** a new place gets the name of its town; **Andere naam kiezen** offers the venue, the address and the town of that spot, **Andere plek zoeken** replaces a place by a search result, and dragging a marker renames a name that was found automatically (a name the traveller typed or chose is kept, with **Naam bij deze plek zoeken**). Offline a place stays unnamed (its coordinates are the placeholder) until the traveller names it.

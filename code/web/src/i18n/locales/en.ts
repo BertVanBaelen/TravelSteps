@@ -663,8 +663,10 @@ export const en: Messages = {
       `The route is ${[km, m].filter(Boolean).join(' and ')}.`,
     takeOver: 'Use',
     searchLabel: 'Search for a place or address',
-    searchHintAuto: 'Type at least 3 letters, for example a restaurant, hotel or street.',
-    searchHintManual: 'Type a place, restaurant or address and tap Search.',
+    searchHintAuto:
+      'Type at least 3 letters, for example a restaurant, hotel or street. What you type is sent to OpenRouteService.',
+    searchHintManual:
+      'Type a place, restaurant or address and tap Search. What you type is sent to Nominatim (OpenStreetMap).',
     searchLoading: 'Searching…',
     searchCount: (n: number) =>
       n === 0 ? 'Nothing found.' : n === 1 ? '1 result.' : `${n} results.`,

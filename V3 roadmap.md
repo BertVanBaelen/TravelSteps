@@ -17,6 +17,7 @@ phase.
 | 6 | Notifications & day reminder | Grouped by day, icon badge per type, step photo, likes combined; **new reminder** "Dag 5 vergeten?" at 21:00 (adjustable) with Stap schrijven / Het was een rustdag | [V3-6](Analysis/V3/V3-6-Notifications-Reminder.md) | ✅ 2.6.0 |
 | 7 | New step from photos | Three-part editor: photos first, then where/when (suggested from the photos), then story; finished parts fold up; sticky Verder / Bewaar als concept; **take a photo** (uploaded to Immich, also offline), **place search** and address names | [V3-7](Analysis/V3/V3-7-New-Step.md) | ✅ 2.7.0 |
 | 8 | Photos | Photos grouped per step (or per date), large thumbnails, a slideshow | [V3-8](Analysis/V3/V3-8-Photos.md) | ✅ 2.8.0 |
+| 9 | Place search | Search a place or address in the step editor (shipped with V3-7); 2.9.0 closes the gaps: Nominatim 1 req/s queue and `User-Agent`, OpenRouteService credit, privacy line under the field | [V3-9](Analysis/V3/V3-9-Place-Search.md) | ✅ 2.9.0 |
 | X | Release v3.0.0 | Large-text and contrast audit, upgrade test from 2.0.0, security review, docs | [V3-X](Analysis/V3/V3-X-Release.md) | ⏳ next (always last) |
 
 Still postponed: anonymous share link and admin statistics ([VX](Analysis/VX/README.md)).
