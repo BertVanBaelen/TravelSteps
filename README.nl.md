@@ -6,7 +6,7 @@ Reisblog (PWA) met tijdlijn, kaart en Immich-foto's voor meerdere reizigers. Dra
 Docker-container (of Home Assistant-add-on) op de Home Assistant-server en wordt via een
 Cloudflare Tunnel publiek bereikbaar gemaakt. De app is beschikbaar in het **Nederlands en Engels**.
 
-Versie **2.8.0** – wijzigingen per versie (met schermafbeeldingen) in
+Versie **2.9.0** – wijzigingen per versie (met schermafbeeldingen) in
 [code/CHANGELOG.md](code/CHANGELOG.md). Geplande uitbreidingen: zie de [V2-roadmap](V2%20roadmap.md);
 delen en beheerstatistieken zijn uitgesteld naar een latere versie ([`Analysis/VX/`](Analysis/VX/README.md)).
 
@@ -94,7 +94,7 @@ lokale add-on, installeer TravelSteps uit de repository, vul dezelfde configurat
    docker compose up -d --build
    docker compose logs -f
    ```
-4. Controle: `curl http://localhost:8080/api/health` → `{"status":"ok","version":"2.8.0"}`.
+4. Controle: `curl http://localhost:8080/api/health` → `{"status":"ok","version":"2.9.0"}`.
 
 ## Cloudflare Tunnel
 
@@ -210,7 +210,13 @@ routes worden in de stap opgeslagen.
 zoeken terwijl je typt (restaurants, hotels, straten, plaatsen; resultaten bij de laatste plek
 eerst). Zonder sleutel gebruikt de app de openbare Nominatim-dienst en zoekt pas als de reiziger op
 **Zoeken** tikt (Nominatim staat zoeken-tijdens-typen niet toe). Wat daar getypt wordt en de
-coördinaten errond gaan naar die dienst; foto's nooit.
+coördinaten errond gaan naar die dienst, die onder het zoekveld staat vermeld; foto's nooit. De
+openbare Nominatim staat één aanvraag per seconde toe voor de hele app, daarom zet de app zijn
+opzoekingen in een wachtrij en meldt zich in de `User-Agent` zoals het
+[gebruiksbeleid](https://operations.osmfoundation.org/policies/nominatim/) vraagt; voor intensief
+gebruik draai je een eigen Nominatim of vul je een OpenRouteService-sleutel in. De kaarten vermelden
+openrouteservice.org en OpenStreetMap, zoals de
+[OpenRouteService-voorwaarden](https://openrouteservice.org/?p=940) vragen.
 
 ## Back-ups en herstellen
 

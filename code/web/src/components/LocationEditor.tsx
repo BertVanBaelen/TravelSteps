@@ -15,7 +15,7 @@ import { api, errorMessage } from '../api';
 import { useT } from '../i18n';
 import { formatNumber } from '../lib/format';
 import { DEFAULT_COLOR, createMap, drawSegment, fitTo, lineStyle } from '../lib/map';
-import { clusterPhotos, type PhotoPoint } from '../lib/places';
+import { clusterPhotos, placeName, type PhotoPoint } from '../lib/places';
 import { useOnline } from '../offline/db';
 import { Alert } from './Field';
 
@@ -359,13 +359,12 @@ export function LocationEditor({
 
   /** A search result becomes a new place, named after it. */
   function pickResult(r: GeocodeResult) {
-    addPoints([{ lat: r.lat, lng: r.lng, name: (r.title ?? r.name.split(',')[0]!).slice(0, 120) }]);
+    addPoints([{ lat: r.lat, lng: r.lng, name: placeName(r) }]);
   }
 
   /** "Andere plek zoeken": the result replaces this place, with its name. */
   function replaceWith(i: number, r: GeocodeResult) {
-    const name = (r.title ?? r.name.split(',')[0]!).slice(0, 120);
-    const loc = { lat: round6(r.lat), lng: round6(r.lng), name };
+    const loc = { lat: round6(r.lat), lng: round6(r.lng), name: placeName(r) };
     names.claim(loc);
     update({ ...value, locations: value.locations.map((l, j) => (j === i ? loc : l)) });
     setReplacing(null);

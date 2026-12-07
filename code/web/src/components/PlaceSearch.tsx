@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import type { GeocodeResult } from '@travelsteps/shared';
 import { api } from '../api';
 import { useT } from '../i18n';
+import { placeName } from '../lib/places';
 import { createSearcher, type SearchState } from '../lib/searcher';
 import { SearchIcon } from './icons';
 
@@ -190,7 +191,7 @@ export function PlaceSearch({ autocomplete, online, bias, onPick, onCancel, auto
                 {msg.locations.kinds[r.kind ?? 'place']}
               </span>
               <span className="place-text">
-                <strong>{r.title ?? r.name.split(',')[0]}</strong>
+                <strong>{placeName(r)}</strong>
                 {r.context && <span className="muted">{r.context}</span>}
               </span>
             </li>

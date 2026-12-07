@@ -3,7 +3,7 @@
 Status: ⏳ planned – always last
 
 ## Goal
-Ship V3-1 … V3-8 as **3.0.0** after checking the guardrails across the whole app, the upgrade
+Ship V3-1 … V3-9 as **3.0.0** after checking the guardrails across the whole app, the upgrade
 from 2.0.0 and the new server behaviour.
 
 ## Tasks

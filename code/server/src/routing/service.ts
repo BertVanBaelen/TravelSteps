@@ -15,13 +15,17 @@ import {
   type TransportMode,
 } from '@travelsteps/shared';
 import { HttpError } from '../errors.js';
+import { APP_VERSION } from '../version.js';
 
 const TIMEOUT_MS = 20_000;
 /** Place lookups are interactive: give up quickly instead of leaving the editor waiting. */
 const GEOCODE_TIMEOUT_MS = 6_000;
 const GEOCODE_CACHE_SIZE = 500;
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
-const USER_AGENT = 'TravelSteps travel blog (self-hosted)';
+/** Nominatim's usage policy: at most 1 request per second for the whole application. */
+const NOMINATIM_GAP_MS = 1_000;
+/** Identifies the application, as the Nominatim usage policy asks (a library default is blocked). */
+const USER_AGENT = `TravelSteps/${APP_VERSION} (+https://github.com/BertVanBaelen/TravelSteps)`;
 /** ~5 m; keeps cached geometry small without visible loss. */
 const SIMPLIFY_TOLERANCE = 0.00005;
 
@@ -153,6 +157,24 @@ export interface RoutingStatus {
   detail: string | null;
 }
 
+/** Hands out start times at least `gapMs` apart, and refuses a place in a line longer than `maxWaitMs`. */
+export class Pacer {
+  private next = 0;
+
+  constructor(
+    private readonly gapMs: number,
+    private readonly maxWaitMs: number,
+  ) {}
+
+  /** Milliseconds to wait before a call may start, or null when the line is too long. */
+  reserve(now: number): number | null {
+    const start = Math.max(now, this.next);
+    if (start - now > this.maxWaitMs) return null;
+    this.next = start + this.gapMs;
+    return start - now;
+  }
+}
+
 /**
  * Routes segments via OpenRouteService (walking/cycling/driving) and draws straight lines for
  * train/plane/boat. Results are cached in the post frontmatter by the caller, keyed on mode +
@@ -163,14 +185,17 @@ export class RoutingService {
   lastResult: RoutingStatus | null = null;
   /** Small LRU of successful geocoding answers (search text / rounded point). */
   private readonly geocodeCache = new Map<string, unknown>();
+  private readonly nominatimPace: Pacer;
 
   constructor(
     private readonly apiKey: string | undefined,
     baseUrl: string | undefined,
     private readonly log?: FastifyBaseLogger,
     private readonly nominatimUrl = NOMINATIM_URL,
+    nominatimGapMs = NOMINATIM_GAP_MS,
   ) {
     this.baseUrl = (baseUrl ?? 'https://api.openrouteservice.org').replace(/\/+$/, '');
+    this.nominatimPace = new Pacer(nominatimGapMs, GEOCODE_TIMEOUT_MS);
   }
 
   get configured(): boolean {
@@ -188,6 +213,22 @@ export class RoutingService {
       throw new Error(`HTTP ${res.status}`);
     }
     return (await res.json()) as T;
+  }
+
+  /**
+   * Every Nominatim call goes through here, so they start at least a second apart however many
+   * travellers (or places from photos) ask at once. A call that would wait longer than a lookup
+   * may take fails like any other upstream error.
+   */
+  private async nominatim<T>(path: 'search' | 'reverse', params: URLSearchParams): Promise<T> {
+    const wait = this.nominatimPace.reserve(Date.now());
+    if (wait === null) throw new Error('Nominatim: too many requests waiting');
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    return this.fetchJson<T>(
+      `${this.nominatimUrl}/${path}?${params}`,
+      { headers: { 'User-Agent': USER_AGENT } },
+      GEOCODE_TIMEOUT_MS,
+    );
   }
 
   /** One segment; never throws (falls back to a straight line). */
@@ -362,11 +403,7 @@ export class RoutingService {
       params.set('viewbox', box.map((n) => Math.round(n * 1e4) / 1e4).join(','));
       params.set('bounded', '0');
     }
-    const data = await this.fetchJson<NominatimPlace[]>(
-      `${this.nominatimUrl}/search?${params}`,
-      { headers: { 'User-Agent': USER_AGENT } },
-      GEOCODE_TIMEOUT_MS,
-    );
+    const data = await this.nominatim<NominatimPlace[]>('search', params);
     return data.flatMap((p) => nominatimResult(p, text) ?? []);
   }
 
@@ -405,11 +442,7 @@ export class RoutingService {
       zoom: '14',
       'accept-language': 'nl',
     });
-    const data = await this.fetchJson<NominatimPlace>(
-      `${this.nominatimUrl}/reverse?${params}`,
-      { headers: { 'User-Agent': USER_AGENT } },
-      GEOCODE_TIMEOUT_MS,
-    );
+    const data = await this.nominatim<NominatimPlace>('reverse', params);
     const a = data.address ?? {};
     return data.name || a.village || a.town || a.city || a.hamlet || data.display_name || null;
   }
@@ -473,11 +506,7 @@ export class RoutingService {
       addressdetails: '1',
       'accept-language': 'nl',
     });
-    const data = await this.fetchJson<NominatimPlace>(
-      `${this.nominatimUrl}/reverse?${params}`,
-      { headers: { 'User-Agent': USER_AGENT } },
-      GEOCODE_TIMEOUT_MS,
-    );
+    const data = await this.nominatim<NominatimPlace>('reverse', params);
     const a = data.address ?? {};
     const found = { lat: Number(data.lat), lng: Number(data.lon) };
     const meters =

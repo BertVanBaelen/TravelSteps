@@ -16,6 +16,7 @@ v1 and V2: every phase delivers a working, deployable increment, and
 | V3-6 | [Notifications & day reminder](V3-6-Notifications-Reminder.md) | Notifications | Grouped list, reminder for empty travel days | 2.6.0 ✅ |
 | V3-7 | [New step from photos](V3-7-New-Step.md) | New step from photos | Three-part step editor with suggestions from photos; take a photo (to Immich, also offline), place search, address names | 2.7.0 ✅ |
 | V3-8 | [Photos](V3-8-Photos.md) | Desktop · photos | Photos per step, slideshow | 2.8.0 ✅ |
+| V3-9 | [Place search](V3-9-Place-Search.md) | – | Search shipped with V3-7; gaps closed: Nominatim queue and `User-Agent`, ORS credit, privacy line | 2.9.0 ✅ |
 | V3-X | [Release v3.0.0](V3-X-Release.md) | all | Audit, upgrade test, docs, **v3.0.0** – always last | 3.0.0 |
 
 ```mermaid
@@ -28,9 +29,11 @@ graph LR
   S5 --> S6[V3-6 Notifications + reminder]
   S2 --> S7[V3-7 New step]
   S2 --> S8[V3-8 Photos]
+  S7 --> S9[V3-9 Place search gaps]
   S6 --> SX[V3-X Release v3.0.0]
   S7 --> SX
   S8 --> SX
+  S9 --> SX
 ```
 
 **Why this order.** V3-1 changes the tokens and base components, so every later phase builds on
@@ -66,7 +69,7 @@ rest days from V3-5. V3-7 and V3-8 depend only on V3-2 and may be done in any or
   start (`nl.ts` stays the base). New labels: "Op eigen kracht" / "Under your own power",
   "Totaal onderweg" / "Total travelled", "Rustdag" / "Rest day", "Wat wil je zien?" / "What do
   you want to see?".
-- **Versions:** each phase bumps the minor version (2.1.0 … 2.8.0); V3-X releases **3.0.0**.
+- **Versions:** each phase bumps the minor version (2.1.0 … 2.9.0); V3-X releases **3.0.0**.
 
 ## Guardrails (from the mockup, apply to every phase)
 - Text follows the device setting (rem/em only). Every screen is checked at **100, 130, 160 and

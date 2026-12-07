@@ -69,8 +69,9 @@ export function createMap(el: HTMLElement, interactive: boolean): L.Map {
     maxZoom: 19,
     // CORS responses can be cached by the service worker without the opaque-response overhead.
     crossOrigin: '',
+    // The OpenRouteService terms ask for this credit wherever its routes or places are shown.
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+      '&copy; <a href="https://openrouteservice.org/" target="_blank" rel="noopener">openrouteservice.org</a> by HeiGIT | Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
   }).addTo(map);
   return map;
 }

@@ -4,6 +4,27 @@ All notable changes to TravelSteps. Versions follow `major.minor.patch`: a relea
 major number, a completed phase the minor number and a bug fix the patch number. Screenshots are
 in [`docs/changelog`](docs/changelog).
 
+## 2.9.0 – Place search, made safe to use (V3-9)
+
+Searching a place already came with 2.7.0; this version closes the gaps found when the plan for it
+was checked against the code. The screen looks the same.
+
+- **Kind to Nominatim:** without an OpenRouteService key the app uses the public Nominatim service,
+  which allows one request per second for the whole app. Lookups now wait in line and start at
+  least a second apart (before, the places suggested from several photos were all looked up at
+  once and could get the server blocked). A lookup that would wait more than 6 seconds gives up:
+  a search says it did not work and you can try again, a place stays unnamed and you can type one.
+  The app also introduces itself as TravelSteps with the version and the project page, as the
+  usage policy asks.
+- **Credits:** every map now says "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap
+  contributors", as the OpenRouteService terms ask.
+- **Clear about where your words go:** under the search field it now says that what you type is sent
+  to OpenRouteService (with a key) or to Nominatim (without).
+- **One way to name a place from a result** (the venue or address, else the town), now with a test.
+- **Upgrade:** automatic, nothing to configure; no data changes.
+- Not checked on real devices yet: the longer credit on a narrow map at 130–200 % text, and a busy
+  queue without a key (many photo places at once).
+
 ## 2.8.0 – Photos per step and a slideshow (V3-8)
 
 - **Photos per step:** the Photos tab now opens on **Per stap**: one group per step with its day
